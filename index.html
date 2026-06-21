@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Bills & Credit Card Payment Monitoring</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root{
+    --bg:#0f172a; --bg2:#1e293b; --card:#ffffff; --ink:#0f172a; --muted:#64748b;
+    --line:#e2e8f0; --brand:#2563eb; --brand2:#1d4ed8; --green:#16a34a; --greenbg:#dcfce7;
+    --amber:#d97706; --amberbg:#fef3c7; --red:#dc2626; --redbg:#fee2e2; --blue:#2563eb; --bluebg:#dbeafe;
+    --slate:#475569; --slatebg:#f1f5f9; --shadow:0 1px 3px rgba(15,23,42,.08),0 1px 2px rgba(15,23,42,.04);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:#f8fafc;color:var(--ink);font-size:14px;line-height:1.5}
+  button{font-family:inherit;cursor:pointer}
+  input,select,textarea{font-family:inherit;font-size:14px}
+  .hidden{display:none!important}
+
+  /* ---------- Auth ---------- */
+  #auth{min-height:100vh;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#1e293b,#0f172a);padding:20px}
+  .auth-card{background:#fff;border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.35);width:100%;max-width:400px;padding:36px 32px}
+  .auth-card h1{font-size:20px;margin-bottom:4px}
+  .auth-card p.sub{color:var(--muted);margin-bottom:24px;font-size:13px}
+  .field{margin-bottom:14px}
+  .field label{display:block;font-size:12px;font-weight:600;color:var(--slate);margin-bottom:6px}
+  .field input{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:9px;outline:none}
+  .field input:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+  .btn{padding:10px 16px;border:none;border-radius:9px;font-weight:600;background:var(--brand);color:#fff;transition:.15s}
+  .btn:hover{background:var(--brand2)}
+  .btn.block{width:100%}
+  .btn.ghost{background:#fff;color:var(--slate);border:1px solid var(--line)}
+  .btn.ghost:hover{background:var(--slatebg)}
+  .btn.sm{padding:6px 11px;font-size:12.5px;border-radius:7px}
+  .btn.danger{background:var(--red)} .btn.danger:hover{background:#b91c1c}
+  .auth-toggle{text-align:center;margin-top:16px;font-size:13px;color:var(--muted)}
+  .auth-toggle a{color:var(--brand);font-weight:600;cursor:pointer}
+  .msg{padding:10px 12px;border-radius:9px;font-size:13px;margin-bottom:14px}
+  .msg.err{background:var(--redbg);color:var(--red)}
+  .msg.ok{background:var(--greenbg);color:var(--green)}
+
+  /* ---------- Shell ---------- */
+  #app{display:flex;min-height:100vh}
+  .side{width:230px;background:var(--bg);color:#cbd5e1;display:flex;flex-direction:column;position:fixed;height:100vh;z-index:20}
+  .side .brand{padding:20px 18px;font-size:15px;font-weight:700;color:#fff;border-bottom:1px solid rgba(255,255,255,.08);display:flex;gap:9px;align-items:center}
+  .side .brand .logo{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#3b82f6,#2563eb);display:flex;align-items:center;justify-content:center;font-size:16px}
+  .nav{flex:1;padding:12px 10px;display:flex;flex-direction:column;gap:3px}
+  .nav a{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:9px;color:#cbd5e1;text-decoration:none;font-weight:500;font-size:13.5px}
+  .nav a:hover{background:rgba(255,255,255,.06);color:#fff}
+  .nav a.active{background:var(--brand);color:#fff}
+  .nav a .ic{width:18px;text-align:center}
+  .side .who{padding:14px 16px;border-top:1px solid rgba(255,255,255,.08);font-size:12px}
+  .side .who .nm{color:#fff;font-weight:600}
+  .main{flex:1;margin-left:230px;display:flex;flex-direction:column}
+  .topbar{background:#fff;border-bottom:1px solid var(--line);padding:14px 26px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:10}
+  .topbar h2{font-size:17px}
+  .content{padding:24px 26px;max-width:1280px;width:100%}
+
+  /* ---------- Cards / KPI ---------- */
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:22px}
+  .kpi{background:#fff;border:1px solid var(--line);border-radius:13px;padding:16px 18px;box-shadow:var(--shadow)}
+  .kpi .lbl{font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.03em}
+  .kpi .val{font-size:23px;font-weight:700;margin-top:7px}
+  .kpi .meta{font-size:12px;color:var(--muted);margin-top:4px}
+  .kpi.red .val{color:var(--red)} .kpi.amber .val{color:var(--amber)} .kpi.green .val{color:var(--green)} .kpi.blue .val{color:var(--blue)}
+
+  .panel{background:#fff;border:1px solid var(--line);border-radius:13px;box-shadow:var(--shadow);margin-bottom:22px;overflow:hidden}
+  .panel .ph{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between}
+  .panel .ph h3{font-size:14.5px}
+  .panel .pb{padding:4px 0}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+
+  /* ---------- Table ---------- */
+  table{width:100%;border-collapse:collapse}
+  th{text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.03em;color:var(--muted);padding:11px 18px;border-bottom:1px solid var(--line);font-weight:600}
+  td{padding:12px 18px;border-bottom:1px solid var(--line);vertical-align:middle}
+  tr:last-child td{border-bottom:none}
+  tbody tr:hover{background:#fafbfc}
+  .num{text-align:right;font-variant-numeric:tabular-nums}
+  .acct{font-weight:600}
+  .sub{color:var(--muted);font-size:12px}
+
+  .badge{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:20px;font-size:11.5px;font-weight:600}
+  .b-paid{background:var(--greenbg);color:var(--green)}
+  .b-unpaid{background:var(--slatebg);color:var(--slate)}
+  .b-partial{background:var(--bluebg);color:var(--blue)}
+  .b-overdue{background:var(--redbg);color:var(--red)}
+  .b-due{background:var(--amberbg);color:var(--amber)}
+  .tag{display:inline-block;padding:2px 8px;border-radius:6px;background:var(--slatebg);color:var(--slate);font-size:11px;font-weight:600;text-transform:capitalize}
+  .dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+
+  .toolbar{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+  .toolbar input,.toolbar select{padding:8px 11px;border:1px solid var(--line);border-radius:8px;outline:none;background:#fff}
+  .toolbar input:focus,.toolbar select:focus{border-color:var(--brand)}
+
+  /* ---------- Modal ---------- */
+  .ov{position:fixed;inset:0;background:rgba(15,23,42,.5);display:flex;align-items:flex-start;justify-content:center;padding:40px 20px;z-index:50;overflow:auto}
+  .modal{background:#fff;border-radius:14px;width:100%;max-width:540px;box-shadow:0 25px 70px rgba(0,0,0,.4)}
+  .modal .mh{padding:18px 22px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:between}
+  .modal .mh h3{font-size:16px;flex:1}
+  .modal .mh .x{background:none;border:none;font-size:22px;color:var(--muted);line-height:1}
+  .modal .mb{padding:20px 22px}
+  .modal .mf{padding:14px 22px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:10px}
+  .frow{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .frow.one{grid-template-columns:1fr}
+  .field textarea,.field select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:9px;outline:none;background:#fff}
+  .field select:focus,.field textarea:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+
+  .empty{padding:40px;text-align:center;color:var(--muted)}
+  .chart-wrap{padding:18px;height:300px;position:relative}
+  .util-bar{height:7px;border-radius:5px;background:var(--slatebg);overflow:hidden;margin-top:6px;width:130px}
+  .util-bar span{display:block;height:100%;border-radius:5px}
+  @media(max-width:920px){.kpis{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}.side{width:60px}.side .brand span,.nav a span,.side .who{display:none}.main{margin-left:60px}}
+</style>
+</head>
+<body>
+
+<!-- ========================= AUTH ========================= -->
+<div id="auth">
+  <div class="auth-card">
+    <h1>💳 Bills Payment Monitoring</h1>
+    <p class="sub">Track credit cards & all your bills in one place</p>
+    <div id="authMsg"></div>
+    <div class="field"><label>Email</label><input id="email" type="email" placeholder="you@company.com" autocomplete="email"/></div>
+    <div class="field"><label>Password</label><input id="password" type="password" placeholder="••••••••" autocomplete="current-password"/></div>
+    <div class="field hidden" id="nameField"><label>Full name</label><input id="fullName" type="text" placeholder="Juan dela Cruz"/></div>
+    <button class="btn block" id="authBtn">Sign in</button>
+    <div class="auth-toggle" id="authToggle">New here? <a id="toggleLink">Create an account</a></div>
+  </div>
+</div>
+
+<!-- ========================= APP ========================= -->
+<div id="app" class="hidden">
+  <aside class="side">
+    <div class="brand"><span class="logo">💳</span><span>Bills Monitor</span></div>
+    <nav class="nav" id="nav">
+      <a data-view="dashboard" class="active"><span class="ic">📊</span><span>Dashboard</span></a>
+      <a data-view="bills"><span class="ic">🧾</span><span>Bills</span></a>
+      <a data-view="cards"><span class="ic">💳</span><span>Cards & Accounts</span></a>
+      <a data-view="reports"><span class="ic">📈</span><span>Reports</span></a>
+    </nav>
+    <div class="who"><div class="nm" id="whoName">—</div><div id="whoEmail" class="sub"></div>
+      <button class="btn ghost sm" style="margin-top:10px;width:100%" id="logoutBtn">Sign out</button>
+    </div>
+  </aside>
+
+  <div class="main">
+    <div class="topbar">
+      <h2 id="pageTitle">Dashboard</h2>
+      <div class="toolbar">
+        <button class="btn sm" id="addBillBtn">+ Add Bill</button>
+        <button class="btn ghost sm" id="addAcctBtn">+ Add Account</button>
+      </div>
+    </div>
+    <div class="content">
+
+      <!-- DASHBOARD -->
+      <section id="view-dashboard">
+        <div class="kpis" id="kpis"></div>
+        <div class="panel">
+          <div class="ph"><h3>⚠️ Needs Attention — Overdue & Due Soon</h3></div>
+          <div class="pb"><div id="alertsTable"></div></div>
+        </div>
+        <div class="grid2">
+          <div class="panel">
+            <div class="ph"><h3>Outstanding by Type</h3></div>
+            <div class="chart-wrap"><canvas id="chartType"></canvas></div>
+          </div>
+          <div class="panel">
+            <div class="ph"><h3>Payments — Last 6 Months</h3></div>
+            <div class="chart-wrap"><canvas id="chartTrend"></canvas></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- BILLS -->
+      <section id="view-bills" class="hidden">
+        <div class="panel">
+          <div class="ph">
+            <h3>All Bills & Statements</h3>
+            <div class="toolbar">
+              <input id="billSearch" placeholder="Search…" style="width:160px"/>
+              <select id="billStatus"><option value="">All status</option><option>unpaid</option><option>partial</option><option>paid</option><option value="overdue">overdue</option></select>
+              <select id="billType"><option value="">All types</option></select>
+            </div>
+          </div>
+          <div class="pb"><div id="billsTable"></div></div>
+        </div>
+      </section>
+
+      <!-- CARDS / ACCOUNTS -->
+      <section id="view-cards" class="hidden">
+        <div class="panel">
+          <div class="ph"><h3>Credit Cards & Biller Accounts</h3></div>
+          <div class="pb"><div id="cardsTable"></div></div>
+        </div>
+      </section>
+
+      <!-- REPORTS -->
+      <section id="view-reports" class="hidden">
+        <div class="kpis" id="repKpis"></div>
+        <div class="grid2">
+          <div class="panel"><div class="ph"><h3>Paid vs Outstanding</h3></div><div class="chart-wrap"><canvas id="chartPaid"></canvas></div></div>
+          <div class="panel"><div class="ph"><h3>Spending by Account</h3></div><div class="chart-wrap"><canvas id="chartAcct"></canvas></div></div>
+        </div>
+        <div class="panel"><div class="ph"><h3>Monthly Total Billed vs Paid</h3></div><div class="chart-wrap"><canvas id="chartMonthly"></canvas></div></div>
+      </section>
+
+    </div>
+  </div>
+</div>
+
+<!-- Modal mount -->
+<div id="modalMount"></div>
+
+<script>
+/* ============== CONFIG ============== */
+const SUPABASE_URL = "https://emkcwukiqxnvcbhkjiqz.supabase.co";
+const SUPABASE_KEY = "sb_publishable_u_qnmEI8oHI9Z_A0-Hht3Q_Yvaa7Ork";
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const TYPES = ["credit_card","electricity","water","internet","telecom","loan","rent","insurance","subscription","tax","utility","other"];
+const PESO = new Intl.NumberFormat("en-PH",{style:"currency",currency:"PHP"});
+const money = n => PESO.format(Number(n||0));
+const today = () => new Date().toISOString().slice(0,10);
+const fmtDate = d => d ? new Date(d+"T00:00:00").toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"}) : "—";
+const esc = s => (s==null?"":String(s)).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+let STATE = { user:null, profile:null, overview:[], accounts:[], payments:[] };
+let CHARTS = {};
+
+/* ============== AUTH ============== */
+let signupMode = false;
+const $ = id => document.getElementById(id);
+function authMsg(t,k){ $("authMsg").innerHTML = t?`<div class="msg ${k||'err'}">${esc(t)}</div>`:""; }
+
+function bindToggle(){ $("toggleLink").onclick = ()=>{ signupMode=!signupMode;
+  $("authBtn").textContent = signupMode?"Create account":"Sign in";
+  $("nameField").classList.toggle("hidden",!signupMode);
+  $("authToggle").innerHTML = signupMode?`Already have an account? <a id="toggleLink">Sign in</a>`:`New here? <a id="toggleLink">Create an account</a>`;
+  bindToggle();
+};}
+bindToggle();
+
+$("authBtn").onclick = async () => {
+  const email = $("email").value.trim(), password = $("password").value;
+  if(!email || !password){ authMsg("Enter email and password"); return; }
+  $("authBtn").disabled = true; authMsg("");
+  try{
+    if(signupMode){
+      const { data, error } = await sb.auth.signUp({ email, password });
+      if(error) throw error;
+      if(!data.session){ authMsg("Account created. Check your email to confirm, then sign in.","ok"); signupMode=false; bindToggle(); $("authBtn").textContent="Sign in"; $("nameField").classList.add("hidden"); }
+      else { await ensureProfile($("fullName").value.trim()); await boot(); }
+    } else {
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if(error) throw error;
+      await boot();
+    }
+  }catch(e){ authMsg(e.message||"Authentication failed"); }
+  finally{ $("authBtn").disabled = false; }
+};
+$("email").addEventListener("keydown",e=>{if(e.key==="Enter")$("password").focus();});
+$("password").addEventListener("keydown",e=>{if(e.key==="Enter")$("authBtn").click();});
+
+$("logoutBtn").onclick = async () => { await sb.auth.signOut(); location.reload(); };
+
+async function ensureProfile(name){
+  const u = (await sb.auth.getUser()).data.user;
+  if(!u) return;
+  await sb.from("bills_profiles").upsert({ id:u.id, full_name: name || u.email.split("@")[0] }, { onConflict:"id" });
+}
+
+/* ============== DATA ============== */
+async function loadAll(){
+  const [ov, ac, pm] = await Promise.all([
+    sb.from("bills_overview").select("*").order("due_date",{ascending:true}),
+    sb.from("bills_accounts").select("*").order("name"),
+    sb.from("bills_payments").select("*")
+  ]);
+  STATE.overview = ov.data||[];
+  STATE.accounts = ac.data||[];
+  STATE.payments = pm.data||[];
+}
+
+function effStatus(r){ return r.is_overdue ? "overdue" : r.computed_status; }
+function statusBadge(r){
+  const s = effStatus(r);
+  if(s==="overdue") return `<span class="badge b-overdue">● Overdue</span>`;
+  if(s==="paid") return `<span class="badge b-paid">● Paid</span>`;
+  if(s==="partial") return `<span class="badge b-partial">● Partial</span>`;
+  if(r.days_until_due!=null && r.days_until_due<=7) return `<span class="badge b-due">● Due in ${r.days_until_due}d</span>`;
+  return `<span class="badge b-unpaid">● Unpaid</span>`;
+}
+const typeIcon = t => ({credit_card:"💳",electricity:"⚡",water:"💧",internet:"🌐",telecom:"📱",loan:"🏦",rent:"🏠",insurance:"🛡️",subscription:"🔁",tax:"🏛️",utility:"🔌",other:"📄"}[t]||"📄");
+
+/* ============== RENDER ============== */
+function renderKPIs(){
+  const o = STATE.overview;
+  const outstanding = o.filter(r=>effStatus(r)!=="paid").reduce((s,r)=>s+Number(r.balance),0);
+  const overdue = o.filter(r=>r.is_overdue);
+  const overdueAmt = overdue.reduce((s,r)=>s+Number(r.balance),0);
+  const dueSoon = o.filter(r=>!r.is_overdue && effStatus(r)!=="paid" && r.days_until_due!=null && r.days_until_due<=7);
+  const dueSoonAmt = dueSoon.reduce((s,r)=>s+Number(r.balance),0);
+  const m = today().slice(0,7);
+  const paidThisMonth = STATE.payments.filter(p=>(p.payment_date||"").slice(0,7)===m).reduce((s,p)=>s+Number(p.amount),0);
+  $("kpis").innerHTML = `
+    ${kpiCard("Total Outstanding",money(outstanding),`${o.filter(r=>effStatus(r)!=="paid").length} open bills`,"blue")}
+    ${kpiCard("Overdue",money(overdueAmt),`${overdue.length} bill(s) past due`,"red")}
+    ${kpiCard("Due This Week",money(dueSoonAmt),`${dueSoon.length} bill(s) within 7 days`,"amber")}
+    ${kpiCard("Paid This Month",money(paidThisMonth),fmtDate(today()),"green")}`;
+}
+const kpiCard=(l,v,m,c)=>`<div class="kpi ${c}"><div class="lbl">${l}</div><div class="val">${v}</div><div class="meta">${esc(m)}</div></div>`;
+
+function renderAlerts(){
+  const rows = STATE.overview
+    .filter(r=>effStatus(r)!=="paid" && (r.is_overdue || (r.days_until_due!=null && r.days_until_due<=10)))
+    .sort((a,b)=>new Date(a.due_date)-new Date(b.due_date));
+  if(!rows.length){ $("alertsTable").innerHTML = `<div class="empty">🎉 Nothing overdue or due in the next 10 days.</div>`; return; }
+  $("alertsTable").innerHTML = tableHTML(rows, true);
+  wireRowButtons("alertsTable");
+}
+
+function renderBills(){
+  const q=($("billSearch").value||"").toLowerCase(), st=$("billStatus").value, tp=$("billType").value;
+  let rows = STATE.overview.slice();
+  if(q) rows = rows.filter(r=>(r.account_name+" "+(r.provider||"")+" "+(r.period_label||"")).toLowerCase().includes(q));
+  if(tp) rows = rows.filter(r=>r.account_type===tp);
+  if(st) rows = rows.filter(r=> st==="overdue" ? r.is_overdue : effStatus(r)===st);
+  $("billsTable").innerHTML = rows.length ? tableHTML(rows,false) : `<div class="empty">No bills match your filters.</div>`;
+  wireRowButtons("billsTable");
+}
+
+function tableHTML(rows, compact){
+  return `<table><thead><tr>
+    <th>Account</th><th>Type</th><th>Due Date</th><th class="num">Amount</th><th class="num">Balance</th><th>Status</th><th></th>
+  </tr></thead><tbody>${rows.map(r=>`<tr>
+    <td><div class="acct">${esc(r.account_name)}</div><div class="sub">${esc(r.period_label||"")}${r.provider? " · "+esc(r.provider):""}</div></td>
+    <td><span class="tag">${typeIcon(r.account_type)} ${esc(r.account_type.replace("_"," "))}</span></td>
+    <td>${fmtDate(r.due_date)}</td>
+    <td class="num">${money(r.amount_due)}</td>
+    <td class="num">${Number(r.balance)>0?`<b>${money(r.balance)}</b>`:`<span class="sub">${money(0)}</span>`}</td>
+    <td>${statusBadge(r)}</td>
+    <td class="num" style="white-space:nowrap">
+      ${effStatus(r)!=="paid"?`<button class="btn sm pay" data-id="${r.id}">Pay</button> `:""}
+      <button class="btn ghost sm edit" data-id="${r.id}">Edit</button>
+    </td>
+  </tr>`).join("")}</tbody></table>`;
+}
+
+function wireRowButtons(container){
+  document.querySelectorAll(`#${container} .pay`).forEach(b=>b.onclick=()=>openPayModal(b.dataset.id));
+  document.querySelectorAll(`#${container} .edit`).forEach(b=>b.onclick=()=>openBillModal(b.dataset.id));
+}
+
+function renderCards(){
+  const ac = STATE.accounts;
+  if(!ac.length){ $("cardsTable").innerHTML = `<div class="empty">No accounts yet. Click “+ Add Account”.</div>`; return; }
+  // current outstanding per account
+  const outByAcct = {};
+  STATE.overview.filter(r=>effStatus(r)!=="paid").forEach(r=>outByAcct[r.account_id]=(outByAcct[r.account_id]||0)+Number(r.balance));
+  $("cardsTable").innerHTML = `<table><thead><tr>
+    <th>Account</th><th>Type</th><th>Provider / No.</th><th>Billing</th><th class="num">Outstanding</th><th>Credit Utilization</th><th></th>
+  </tr></thead><tbody>${ac.map(a=>{
+    const out = outByAcct[a.id]||0;
+    let util="—";
+    if(a.type==="credit_card" && a.credit_limit){
+      const pct=Math.min(100,Math.round(out/Number(a.credit_limit)*100));
+      const col = pct>=80?"var(--red)":pct>=50?"var(--amber)":"var(--green)";
+      util=`<div>${pct}% of ${money(a.credit_limit)}</div><div class="util-bar"><span style="width:${pct}%;background:${col}"></span></div>`;
+    }
+    return `<tr>
+      <td><div class="acct">${typeIcon(a.type)} ${esc(a.name)}</div>${a.autopay?`<div class="sub">🔁 Autopay on</div>`:""}</td>
+      <td><span class="tag">${esc(a.type.replace("_"," "))}</span></td>
+      <td>${esc(a.provider||"—")}<div class="sub">${esc(a.account_number||"")}</div></td>
+      <td class="sub">${a.statement_day?"Stmt day "+a.statement_day:""}${a.due_day?" · Due day "+a.due_day:""}</td>
+      <td class="num">${out>0?`<b>${money(out)}</b>`:`<span class="sub">—</span>`}</td>
+      <td>${util}</td>
+      <td class="num" style="white-space:nowrap">
+        <button class="btn ghost sm" onclick="openAcctModal('${a.id}')">Edit</button>
+      </td>
+    </tr>`;
+  }).join("")}</tbody></table>`;
+}
+
+/* ============== CHARTS ============== */
+function destroy(k){ if(CHARTS[k]){CHARTS[k].destroy(); delete CHARTS[k];} }
+const PALETTE=["#2563eb","#16a34a","#d97706","#dc2626","#7c3aed","#0891b2","#db2777","#65a30d","#ea580c","#475569","#0d9488","#9333ea"];
+
+function lastMonths(n){ const a=[]; const d=new Date(); for(let i=n-1;i>=0;i--){const x=new Date(d.getFullYear(),d.getMonth()-i,1); a.push(x.toISOString().slice(0,7));} return a; }
+
+function renderDashCharts(){
+  // by type (outstanding)
+  const byType={};
+  STATE.overview.filter(r=>effStatus(r)!=="paid").forEach(r=>byType[r.account_type]=(byType[r.account_type]||0)+Number(r.balance));
+  destroy("type");
+  CHARTS.type=new Chart($("chartType"),{type:"doughnut",
+    data:{labels:Object.keys(byType).map(t=>t.replace("_"," ")),datasets:[{data:Object.values(byType),backgroundColor:PALETTE}]},
+    options:{plugins:{legend:{position:"right"}},maintainAspectRatio:false,cutout:"60%"}});
+  // trend (payments by month)
+  const months=lastMonths(6); const sums=months.map(m=>STATE.payments.filter(p=>(p.payment_date||"").slice(0,7)===m).reduce((s,p)=>s+Number(p.amount),0));
+  destroy("trend");
+  CHARTS.trend=new Chart($("chartTrend"),{type:"bar",
+    data:{labels:months.map(mLabel),datasets:[{label:"Paid",data:sums,backgroundColor:"#16a34a",borderRadius:6}]},
+    options:{plugins:{legend:{display:false}},scales:{y:{ticks:{callback:v=>"₱"+(v/1000)+"k"}}},maintainAspectRatio:false}});
+}
+const mLabel=m=>new Date(m+"-01T00:00:00").toLocaleDateString("en-US",{month:"short",year:"2-digit"});
+
+function renderReports(){
+  const o=STATE.overview;
+  const totalBilled=o.reduce((s,r)=>s+Number(r.amount_due),0);
+  const totalPaid=STATE.payments.reduce((s,p)=>s+Number(p.amount),0);
+  const outstanding=o.filter(r=>effStatus(r)!=="paid").reduce((s,r)=>s+Number(r.balance),0);
+  $("repKpis").innerHTML=`
+    ${kpiCard("Total Billed (all time)",money(totalBilled),o.length+" statements","blue")}
+    ${kpiCard("Total Paid",money(totalPaid),STATE.payments.length+" payments","green")}
+    ${kpiCard("Outstanding",money(outstanding),"","amber")}
+    ${kpiCard("Accounts",STATE.accounts.length,STATE.accounts.filter(a=>a.type==="credit_card").length+" credit cards","slate")}`;
+  // paid vs outstanding
+  destroy("paid");
+  CHARTS.paid=new Chart($("chartPaid"),{type:"doughnut",
+    data:{labels:["Paid","Outstanding"],datasets:[{data:[totalPaid,outstanding],backgroundColor:["#16a34a","#dc2626"]}]},
+    options:{plugins:{legend:{position:"bottom"}},maintainAspectRatio:false,cutout:"62%"}});
+  // by account (billed)
+  const byAcct={}; o.forEach(r=>byAcct[r.account_name]=(byAcct[r.account_name]||0)+Number(r.amount_due));
+  const ent=Object.entries(byAcct).sort((a,b)=>b[1]-a[1]);
+  destroy("acct");
+  CHARTS.acct=new Chart($("chartAcct"),{type:"bar",
+    data:{labels:ent.map(e=>e[0]),datasets:[{label:"Billed",data:ent.map(e=>e[1]),backgroundColor:"#2563eb",borderRadius:6}]},
+    options:{indexAxis:"y",plugins:{legend:{display:false}},maintainAspectRatio:false,scales:{x:{ticks:{callback:v=>"₱"+(v/1000)+"k"}}}}});
+  // monthly billed vs paid
+  const months=lastMonths(6);
+  const billed=months.map(m=>o.filter(r=>(r.statement_date||r.due_date||"").slice(0,7)===m).reduce((s,r)=>s+Number(r.amount_due),0));
+  const paid=months.map(m=>STATE.payments.filter(p=>(p.payment_date||"").slice(0,7)===m).reduce((s,p)=>s+Number(p.amount),0));
+  destroy("monthly");
+  CHARTS.monthly=new Chart($("chartMonthly"),{type:"bar",
+    data:{labels:months.map(mLabel),datasets:[
+      {label:"Billed",data:billed,backgroundColor:"#94a3b8",borderRadius:6},
+      {label:"Paid",data:paid,backgroundColor:"#16a34a",borderRadius:6}]},
+    options:{plugins:{legend:{position:"top"}},maintainAspectRatio:false,scales:{y:{ticks:{callback:v=>"₱"+(v/1000)+"k"}}}}});
+}
+
+/* ============== MODALS ============== */
+function modal(html){ $("modalMount").innerHTML=`<div class="ov" id="ov">${html}</div>`;
+  $("ov").onclick=e=>{ if(e.target.id==="ov") closeModal(); }; }
+function closeModal(){ $("modalMount").innerHTML=""; }
+
+function acctOptions(sel){ return STATE.accounts.map(a=>`<option value="${a.id}" ${a.id===sel?"selected":""}>${esc(a.name)}</option>`).join(""); }
+function typeOptions(sel){ return TYPES.map(t=>`<option value="${t}" ${t===sel?"selected":""}>${t.replace("_"," ")}</option>`).join(""); }
+
+/* --- Account modal --- */
+window.openAcctModal = function(id){
+  const a = id ? STATE.accounts.find(x=>x.id===id) : {};
+  modal(`<div class="modal"><div class="mh"><h3>${id?"Edit":"Add"} Account</h3><button class="x" onclick="closeModal()">×</button></div>
+   <div class="mb">
+     <div class="frow"><div class="field"><label>Account name *</label><input id="a_name" value="${esc(a.name||"")}" placeholder="e.g. BPI Mastercard"/></div>
+       <div class="field"><label>Type</label><select id="a_type">${typeOptions(a.type||"credit_card")}</select></div></div>
+     <div class="frow"><div class="field"><label>Provider</label><input id="a_provider" value="${esc(a.provider||"")}" placeholder="BPI, Meralco…"/></div>
+       <div class="field"><label>Account / Card no.</label><input id="a_acctno" value="${esc(a.account_number||"")}"/></div></div>
+     <div class="frow"><div class="field"><label>Credit limit (cards)</label><input id="a_limit" type="number" step="0.01" value="${a.credit_limit||""}"/></div>
+       <div class="field"><label>Default amount</label><input id="a_default" type="number" step="0.01" value="${a.default_amount||""}"/></div></div>
+     <div class="frow"><div class="field"><label>Statement day (1–31)</label><input id="a_sday" type="number" min="1" max="31" value="${a.statement_day||""}"/></div>
+       <div class="field"><label>Due day (1–31)</label><input id="a_dday" type="number" min="1" max="31" value="${a.due_day||""}"/></div></div>
+     <div class="frow"><div class="field"><label>Autopay</label><select id="a_autopay"><option value="false" ${!a.autopay?"selected":""}>No</option><option value="true" ${a.autopay?"selected":""}>Yes</option></select></div>
+       <div class="field"><label>Currency</label><input id="a_currency" value="${esc(a.currency||"PHP")}"/></div></div>
+     <div class="field one"><label>Notes</label><textarea id="a_notes" rows="2">${esc(a.notes||"")}</textarea></div>
+   </div>
+   <div class="mf">${id?`<button class="btn danger" onclick="delAcct('${id}')">Delete</button>`:""}
+     <button class="btn ghost" onclick="closeModal()">Cancel</button>
+     <button class="btn" onclick="saveAcct('${id||""}')">Save</button></div></div>`);
+};
+window.saveAcct = async function(id){
+  const p={ name:$("a_name").value.trim(), type:$("a_type").value, provider:$("a_provider").value.trim()||null,
+    account_number:$("a_acctno").value.trim()||null, credit_limit:$("a_limit").value||null, default_amount:$("a_default").value||null,
+    statement_day:$("a_sday").value||null, due_day:$("a_dday").value||null, autopay:$("a_autopay").value==="true",
+    currency:$("a_currency").value.trim()||"PHP", notes:$("a_notes").value.trim()||null };
+  if(!p.name){ alert("Account name is required"); return; }
+  let res; if(id) res=await sb.from("bills_accounts").update(p).eq("id",id);
+  else { p.created_by=STATE.user.id; res=await sb.from("bills_accounts").insert(p); }
+  if(res.error){ alert(res.error.message); return; }
+  closeModal(); await refresh();
+};
+window.delAcct = async function(id){
+  if(!confirm("Delete this account and ALL its bills & payments?")) return;
+  const r=await sb.from("bills_accounts").delete().eq("id",id);
+  if(r.error){ alert(r.error.message); return; } closeModal(); await refresh();
+};
+
+/* --- Bill modal --- */
+window.openBillModal = function(id){
+  const r = id ? STATE.overview.find(x=>x.id===id) : null;
+  if(!STATE.accounts.length){ alert("Add an account first."); return; }
+  modal(`<div class="modal"><div class="mh"><h3>${id?"Edit":"Add"} Bill / Statement</h3><button class="x" onclick="closeModal()">×</button></div>
+   <div class="mb">
+     <div class="field one"><label>Account *</label><select id="b_acct">${acctOptions(r?r.account_id:null)}</select></div>
+     <div class="frow"><div class="field"><label>Period label</label><input id="b_period" value="${esc(r?.period_label||defaultPeriod())}" placeholder="Jun 2026"/></div>
+       <div class="field"><label>Statement date</label><input id="b_sdate" type="date" value="${r?.statement_date||""}"/></div></div>
+     <div class="frow"><div class="field"><label>Due date *</label><input id="b_due" type="date" value="${r?.due_date||today()}"/></div>
+       <div class="field"><label>Amount due *</label><input id="b_amount" type="number" step="0.01" value="${r?.amount_due??""}"/></div></div>
+     <div class="frow"><div class="field"><label>Minimum due (cards)</label><input id="b_min" type="number" step="0.01" value="${r?.minimum_due??""}"/></div>
+       <div class="field"><label>Statement balance (cards)</label><input id="b_bal" type="number" step="0.01" value="${r?.statement_balance??""}"/></div></div>
+     <div class="field one"><label>Notes</label><textarea id="b_notes" rows="2">${esc(r?.notes||"")}</textarea></div>
+   </div>
+   <div class="mf">${id?`<button class="btn danger" onclick="delBill('${id}')">Delete</button>`:""}
+     <button class="btn ghost" onclick="closeModal()">Cancel</button>
+     <button class="btn" onclick="saveBill('${id||""}')">Save</button></div></div>`);
+};
+function defaultPeriod(){ return new Date().toLocaleDateString("en-US",{month:"short",year:"numeric"}); }
+window.saveBill = async function(id){
+  const p={ account_id:$("b_acct").value, period_label:$("b_period").value.trim()||null,
+    statement_date:$("b_sdate").value||null, due_date:$("b_due").value, amount_due:$("b_amount").value||0,
+    minimum_due:$("b_min").value||null, statement_balance:$("b_bal").value||null, notes:$("b_notes").value.trim()||null };
+  if(!p.due_date || p.amount_due==="" ){ alert("Due date and amount are required"); return; }
+  let res; if(id) res=await sb.from("bills_statements").update(p).eq("id",id);
+  else { p.created_by=STATE.user.id; res=await sb.from("bills_statements").insert(p); }
+  if(res.error){ alert(res.error.message); return; }
+  closeModal(); await refresh();
+};
+window.delBill = async function(id){
+  if(!confirm("Delete this bill and its payments?")) return;
+  const r=await sb.from("bills_statements").delete().eq("id",id);
+  if(r.error){ alert(r.error.message); return; } closeModal(); await refresh();
+};
+
+/* --- Payment modal --- */
+window.openPayModal = function(id){
+  const r=STATE.overview.find(x=>x.id===id); if(!r) return;
+  const pays=STATE.payments.filter(p=>p.statement_id===id).sort((a,b)=>new Date(b.payment_date)-new Date(a.payment_date));
+  modal(`<div class="modal"><div class="mh"><h3>Record Payment</h3><button class="x" onclick="closeModal()">×</button></div>
+   <div class="mb">
+     <div class="panel" style="box-shadow:none;margin-bottom:16px;background:var(--slatebg)">
+       <div style="padding:12px 16px">
+         <div class="acct">${esc(r.account_name)} <span class="sub">· ${esc(r.period_label||"")}</span></div>
+         <div class="sub">Due ${fmtDate(r.due_date)} · Amount ${money(r.amount_due)} · Paid ${money(r.total_paid)} · <b>Balance ${money(r.balance)}</b></div>
+       </div></div>
+     <div class="frow"><div class="field"><label>Payment date</label><input id="p_date" type="date" value="${today()}"/></div>
+       <div class="field"><label>Amount *</label><input id="p_amount" type="number" step="0.01" value="${Number(r.balance)>0?Number(r.balance):""}"/></div></div>
+     <div class="frow"><div class="field"><label>Method</label><select id="p_method"><option>Online Banking</option><option>Auto-debit</option><option>GCash</option><option>Maya</option><option>Bank Transfer</option><option>Cash</option><option>Check</option><option>Credit Card</option><option>Other</option></select></div>
+       <div class="field"><label>Reference no.</label><input id="p_ref"/></div></div>
+     <div class="field one"><label>Notes</label><textarea id="p_notes" rows="2"></textarea></div>
+     ${pays.length?`<div class="field one"><label>Payment history</label>${pays.map(p=>`<div class="sub" style="padding:4px 0;border-bottom:1px solid var(--line)">${fmtDate(p.payment_date)} · ${money(p.amount)} · ${esc(p.method||"")} ${p.reference_no?"· "+esc(p.reference_no):""} <a style="color:var(--red);cursor:pointer;float:right" onclick="delPay('${p.id}')">remove</a></div>`).join("")}</div>`:""}
+   </div>
+   <div class="mf"><button class="btn ghost" onclick="closeModal()">Cancel</button>
+     <button class="btn" onclick="savePay('${id}')">Save Payment</button></div></div>`);
+};
+window.savePay = async function(sid){
+  const amt=$("p_amount").value;
+  if(!amt || Number(amt)<=0){ alert("Enter a payment amount"); return; }
+  const p={ statement_id:sid, payment_date:$("p_date").value||today(), amount:amt,
+    method:$("p_method").value, reference_no:$("p_ref").value.trim()||null, notes:$("p_notes").value.trim()||null, created_by:STATE.user.id };
+  const res=await sb.from("bills_payments").insert(p);
+  if(res.error){ alert(res.error.message); return; }
+  // update stored status
+  await syncStatus(sid);
+  closeModal(); await refresh();
+};
+window.delPay = async function(pid){
+  if(!confirm("Remove this payment?")) return;
+  const pay=STATE.payments.find(p=>p.id===pid);
+  const r=await sb.from("bills_payments").delete().eq("id",pid);
+  if(r.error){ alert(r.error.message); return; }
+  if(pay) await syncStatus(pay.statement_id);
+  closeModal(); await refresh();
+};
+async function syncStatus(sid){
+  // recompute stored status from payments
+  const {data:pays}=await sb.from("bills_payments").select("amount").eq("statement_id",sid);
+  const {data:st}=await sb.from("bills_statements").select("amount_due").eq("id",sid).single();
+  if(!st) return;
+  const paid=(pays||[]).reduce((s,p)=>s+Number(p.amount),0);
+  const status = paid>=Number(st.amount_due)?"paid":paid>0?"partial":"unpaid";
+  await sb.from("bills_statements").update({status}).eq("id",sid);
+}
+
+/* ============== NAV / BOOT ============== */
+const VIEWS=["dashboard","bills","cards","reports"];
+const TITLES={dashboard:"Dashboard",bills:"Bills",cards:"Cards & Accounts",reports:"Reports"};
+function showView(v){
+  VIEWS.forEach(x=>$("view-"+x).classList.toggle("hidden",x!==v));
+  document.querySelectorAll("#nav a").forEach(a=>a.classList.toggle("active",a.dataset.view===v));
+  $("pageTitle").textContent=TITLES[v];
+  if(v==="dashboard"){ renderKPIs(); renderAlerts(); renderDashCharts(); }
+  if(v==="bills"){ renderBills(); }
+  if(v==="cards"){ renderCards(); }
+  if(v==="reports"){ renderReports(); }
+}
+document.querySelectorAll("#nav a").forEach(a=>a.onclick=()=>showView(a.dataset.view));
+$("addBillBtn").onclick=()=>openBillModal();
+$("addAcctBtn").onclick=()=>openAcctModal();
+$("billSearch").oninput=renderBills;
+$("billStatus").onchange=renderBills;
+$("billType").onchange=renderBills;
+
+function fillTypeFilter(){ $("billType").innerHTML=`<option value="">All types</option>`+TYPES.map(t=>`<option value="${t}">${t.replace("_"," ")}</option>`).join(""); }
+
+async function refresh(){ await loadAll(); const cur=VIEWS.find(v=>!$("view-"+v).classList.contains("hidden"))||"dashboard"; showView(cur); }
+
+async function boot(){
+  const { data:{ user } } = await sb.auth.getUser();
+  if(!user) return;
+  STATE.user=user;
+  await ensureProfile();
+  const {data:prof}=await sb.from("bills_profiles").select("*").eq("id",user.id).single();
+  STATE.profile=prof;
+  $("whoName").textContent=prof?.full_name||user.email.split("@")[0];
+  $("whoEmail").textContent=user.email;
+  $("auth").classList.add("hidden");
+  $("app").classList.remove("hidden");
+  fillTypeFilter();
+  await loadAll();
+  showView("dashboard");
+}
+
+// auto-login if session exists
+sb.auth.getSession().then(({data})=>{ if(data.session) boot(); });
+</script>
+</body>
+</html>
