@@ -12,6 +12,7 @@ A web-based system to monitor credit cards, recurring bills, and amortized loans
   `bills_accounts`, `bills_statements`, `bills_payments`, `bills_profiles`, plus a `bills_overview` view that computes balances, status, and overdue flags.
   Loans: `bills_loans`, `bills_loan_schedule`, `bills_loan_payments`, with views `bills_loan_installments` (per-installment status) and `bills_loans_overview` (per-loan rollup), plus the `bills_generate_loan_schedule(loan_id)` function that builds the amortization table.
   Transactions: the `bills_transactions` view unions bill payments and loan payments into one ledger with account/loan context.
+  Receipts: files live in the private Supabase Storage bucket `bills-receipts` (10 MB per file, images and PDF only); the payment row stores `receipt_path` + `receipt_name`. Only signed-in users can read them, and the app opens each one through a signed link that expires after 5 minutes.
 - Row Level Security is ON. Any signed-in user has full access (shared workspace); the public/anon key cannot read your data.
 
 ## Run it
@@ -34,7 +35,10 @@ Upload `index.html` to any static host (Netlify, Vercel, GitHub Pages, or Supaba
 - **Bills** — every statement with search/filter; **Pay** records a payment (full or partial), **Edit** updates details.
 - **Cards & Accounts** — add credit cards (with credit limit + live utilization bar) and any biller (Meralco, Maynilad, PLDT, loans, rent…). Set statement/due days and autopay.
 - **Loans & Mortgage** — any amortized loan with a full amortization tracker. Built-in types: car/auto, housing/mortgage, motorcycle, personal, salary/multi-purpose, appliance/gadget installment and business — or pick **Other (specify)** and type your own label (e.g. "Truck Financing", "Cooperative Loan"). Enter the amount financed, annual interest rate, rate basis (diminishing balance or add-on/flat), term in months and first due date; the database generates the complete month-by-month schedule with the principal/interest split, and the app shows payoff progress %, outstanding principal, monthly amortization, next due date, installments paid vs remaining, total interest, and maturity date. Record a payment against any installment; overdue and due-soon amortizations also surface on the Dashboard.
-- **Transactions** — one ledger of every payment made, bills and loans together. Filter by source, category, method and date range, or search a payee, reference/OR number or note; the KPI strip retotals as you filter. **+ Record Payment** posts a payment against any outstanding bill or loan installment from a single screen, **Edit** corrects a posted payment, **Void** removes one and recalculates the balance, and **⬇ CSV** exports exactly what is on screen.
+- **Transactions** — one ledger of every payment made, bills and loans together. Filter by source, category, method and date range, or search a payee, reference/OR number or note; the KPI strip retotals as you filter. **+ Record Payment** posts a payment against any outstanding bill or loan installment from a single screen, **Edit** corrects a posted payment (and attaches, replaces or removes its receipt), **Void** removes one and recalculates the balance, and **⬇ CSV** exports exactly what is on screen.
+
+### Receipts
+Every payment screen — bills, loan installments and **+ Record Payment** — has a **Receipt / proof of payment** box. Attach a photo of the OR, a screenshot of the bank confirmation, or a PDF statement (max 10 MB). Attached payments show a **📎 Receipt** link in the payment history and in the Transactions ledger; clicking it opens the file in a new tab. Deleting or voiding a payment deletes its receipt file too.
 - **Reports** — paid vs outstanding, spending by account, monthly billed-vs-paid, plus loan totals and a principal / interest / charges breakdown per loan.
 
 ### Loan notes

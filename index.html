@@ -130,6 +130,12 @@
   .sched-wrap th{position:sticky;top:0;background:#fff;z-index:1}
   .amort-note{background:var(--bluebg);color:var(--brand2);padding:10px 12px;border-radius:9px;font-size:13px;margin-bottom:14px}
   .closed-loan{opacity:.62}
+  .filein{width:100%;padding:9px 12px;border:1px dashed var(--line);border-radius:9px;background:#fff;font-size:13px}
+  .filein::file-selector-button{font-family:inherit;font-size:12.5px;font-weight:600;border:1px solid var(--line);background:#fff;color:var(--slate);padding:5px 10px;border-radius:7px;margin-right:10px;cursor:pointer}
+  .filein::file-selector-button:hover{background:var(--slatebg)}
+  .rcpt{color:var(--brand);cursor:pointer;font-weight:600}
+  .rcpt:hover{text-decoration:underline}
+  .rcpt-row{display:flex;gap:12px;align-items:center;padding:9px 12px;border:1px solid var(--line);border-radius:9px;background:var(--slatebg)}
   #view-transactions .ph{flex-direction:column;align-items:stretch;gap:11px}
   #view-transactions .ph .toolbar{width:100%}
   #view-transactions .toolbar input[type=date]{width:136px}
@@ -742,7 +748,7 @@ function renderTx(){
       <td><div class="acct">${catIcon(t.category)} ${esc(t.title)}</div><div class="sub">${esc(t.subtitle||"")}${t.counterparty?" · "+esc(t.counterparty):""}</div></td>
       <td><span class="tag">${esc(catLabel(t.category))}</span><div class="sub">${t.source==="loan"?"loan":"bill"}</div></td>
       <td>${esc(t.method||"—")}</td>
-      <td class="sub">${esc(t.reference_no||"—")}${t.notes?`<div class="sub">${esc(t.notes)}</div>`:""}</td>
+      <td class="sub">${esc(t.reference_no||"—")}${t.notes?`<div class="sub">${esc(t.notes)}</div>`:""}${t.receipt_path?`<div>${receiptChip(t)}</div>`:""}</td>
       <td class="num"><b>${money(t.amount)}</b></td>
       <td class="num" style="white-space:nowrap">
         <button class="btn ghost sm" onclick="openTxModal('${t.id}','${t.source}')">Edit</button>
@@ -764,9 +770,10 @@ function txExportCsv(){
   const rows=txFiltered();
   if(!rows.length){ alert("Nothing to export with the current filters."); return; }
   const q=v=>`"${String(v==null?"":v).replace(/"/g,'""')}"`;
-  const head=["Payment Date","Source","Description","Detail","Category","Provider/Lender","Due Date","Method","Reference","Amount","Currency","Notes"];
+  const head=["Payment Date","Source","Description","Detail","Category","Provider/Lender","Due Date","Method","Reference","Amount","Currency","Notes","Receipt"];
   const body=rows.map(t=>[t.payment_date,t.source,t.title,t.subtitle,catLabel(t.category),t.counterparty,t.due_date,
-    t.method,t.reference_no,Number(t.amount).toFixed(2),t.currency,t.notes].map(q).join(","));
+    t.method,t.reference_no,Number(t.amount).toFixed(2),t.currency,t.notes,
+    t.receipt_path?(t.receipt_name||"attached"):""].map(q).join(","));
   const csv=[head.map(q).join(",")].concat(body).join("\r\n");
   const blob=new Blob(["﻿"+csv],{type:"text/csv;charset=utf-8;"});
   const a=document.createElement("a");
@@ -778,6 +785,37 @@ function clearTxFilters(){
   ["txSearch","txSource","txCategory","txMethod","txFrom","txTo"].forEach(k=>$(k).value="");
   renderTx();
 }
+
+/* ============== RECEIPTS ============== */
+const RECEIPT_BUCKET="bills-receipts";
+const RECEIPT_MAX=10*1024*1024;
+
+function receiptFieldHTML(id,label){
+  return `<div class="field one" style="margin-top:14px"><label>${label||"Receipt / proof of payment"} <span class="sub">— image or PDF, max 10 MB</span></label>
+    <input id="${id}" type="file" class="filein" accept="image/*,application/pdf"/></div>`;
+}
+/* uploads the chosen file (if any) and returns the columns to store, or null */
+async function uploadReceipt(inputId, folder){
+  const el=$(inputId), f = el && el.files && el.files[0];
+  if(!f) return null;
+  if(f.size>RECEIPT_MAX) throw new Error("That receipt is "+(f.size/1048576).toFixed(1)+" MB. Please attach a file under 10 MB.");
+  const ext=(f.name.split(".").pop()||"bin").toLowerCase().replace(/[^a-z0-9]/g,"") || "bin";
+  const path=`${folder}/${Date.now()}-${Math.random().toString(36).slice(2,8)}.${ext}`;
+  const { error } = await sb.storage.from(RECEIPT_BUCKET).upload(path, f, { contentType:f.type||undefined, upsert:false });
+  if(error) throw new Error(error.message||"Receipt upload failed");
+  return { receipt_path:path, receipt_name:f.name };
+}
+window.viewReceipt = async function(path){
+  const { data, error } = await sb.storage.from(RECEIPT_BUCKET).createSignedUrl(path, 300);
+  if(error || !data){ alert("Could not open the receipt: "+((error&&error.message)||"not found")); return; }
+  window.open(data.signedUrl, "_blank", "noopener");
+};
+async function dropReceipt(path){
+  if(!path) return;
+  try{ await sb.storage.from(RECEIPT_BUCKET).remove([path]); }catch(e){ /* file already gone */ }
+}
+const receiptChip = r => r && r.receipt_path
+  ? `<a class="rcpt" onclick="viewReceipt('${r.receipt_path}')" title="${esc(r.receipt_name||"receipt")}">📎 Receipt</a>` : "";
 
 /* ============== MODALS ============== */
 function modal(html){ $("modalMount").innerHTML=`<div class="ov" id="ov">${html}</div>`;
@@ -877,7 +915,8 @@ window.openPayModal = function(id){
      <div class="frow"><div class="field"><label>Method</label><select id="p_method"><option>Online Banking</option><option>Auto-debit</option><option>GCash</option><option>Maya</option><option>Bank Transfer</option><option>Cash</option><option>Check</option><option>Credit Card</option><option>Other</option></select></div>
        <div class="field"><label>Reference no.</label><input id="p_ref"/></div></div>
      <div class="field one"><label>Notes</label><textarea id="p_notes" rows="2"></textarea></div>
-     ${pays.length?`<div class="field one"><label>Payment history</label>${pays.map(p=>`<div class="sub" style="padding:4px 0;border-bottom:1px solid var(--line)">${fmtDate(p.payment_date)} · ${money(p.amount)} · ${esc(p.method||"")} ${p.reference_no?"· "+esc(p.reference_no):""} <a style="color:var(--red);cursor:pointer;float:right" onclick="delPay('${p.id}')">remove</a></div>`).join("")}</div>`:""}
+     ${receiptFieldHTML("p_receipt")}
+     ${pays.length?`<div class="field one" style="margin-top:14px"><label>Payment history</label>${pays.map(p=>`<div class="sub" style="padding:5px 0;border-bottom:1px solid var(--line)">${fmtDate(p.payment_date)} · ${money(p.amount)} · ${esc(p.method||"")} ${p.reference_no?"· "+esc(p.reference_no):""} ${receiptChip(p)} <a style="color:var(--red);cursor:pointer;float:right" onclick="delPay('${p.id}')">remove</a></div>`).join("")}</div>`:""}
    </div>
    <div class="mf"><button class="btn ghost" onclick="closeModal()">Cancel</button>
      <button class="btn" onclick="savePay('${id}')">Save Payment</button></div></div>`);
@@ -887,6 +926,8 @@ window.savePay = async function(sid){
   if(!amt || Number(amt)<=0){ alert("Enter a payment amount"); return; }
   const p={ statement_id:sid, payment_date:$("p_date").value||today(), amount:amt,
     method:$("p_method").value, reference_no:$("p_ref").value.trim()||null, notes:$("p_notes").value.trim()||null, created_by:STATE.user.id };
+  try{ Object.assign(p, await uploadReceipt("p_receipt","bills/"+sid) || {}); }
+  catch(e){ alert(e.message); return; }
   const res=await sb.from("bills_payments").insert(p);
   if(res.error){ alert(res.error.message); return; }
   // update stored status
@@ -898,7 +939,7 @@ window.delPay = async function(pid){
   const pay=STATE.payments.find(p=>p.id===pid);
   const r=await sb.from("bills_payments").delete().eq("id",pid);
   if(r.error){ alert(r.error.message); return; }
-  if(pay) await syncStatus(pay.statement_id);
+  if(pay){ await dropReceipt(pay.receipt_path); await syncStatus(pay.statement_id); }
   closeModal(); await refresh();
 };
 async function syncStatus(sid){
@@ -1034,7 +1075,8 @@ window.openLoanPayModal = function(instId){
      <div class="frow"><div class="field"><label>Method</label><select id="lp_method"><option>Auto-debit</option><option>Online Banking</option><option>Bank Transfer</option><option>Over-the-counter</option><option>Salary deduction</option><option>GCash</option><option>Maya</option><option>Cash</option><option>Check</option><option>Other</option></select></div>
        <div class="field"><label>Reference / OR no.</label><input id="lp_ref"/></div></div>
      <div class="field one"><label>Notes</label><textarea id="lp_notes" rows="2"></textarea></div>
-     ${pays.length?`<div class="field one"><label>Payment history</label>${pays.map(p=>`<div class="sub" style="padding:5px 0;border-bottom:1px solid var(--line)">${fmtDate(p.payment_date)} · ${money(p.amount)} · ${esc(p.method||"")} ${p.reference_no?"· "+esc(p.reference_no):""} <a style="color:var(--red);cursor:pointer;float:right" onclick="delLoanPay('${p.id}','${back||""}')">remove</a></div>`).join("")}</div>`:""}
+     ${receiptFieldHTML("lp_receipt")}
+     ${pays.length?`<div class="field one" style="margin-top:14px"><label>Payment history</label>${pays.map(p=>`<div class="sub" style="padding:5px 0;border-bottom:1px solid var(--line)">${fmtDate(p.payment_date)} · ${money(p.amount)} · ${esc(p.method||"")} ${p.reference_no?"· "+esc(p.reference_no):""} ${receiptChip(p)} <a style="color:var(--red);cursor:pointer;float:right" onclick="delLoanPay('${p.id}','${back||""}')">remove</a></div>`).join("")}</div>`:""}
    </div>
    <div class="mf"><button class="btn ghost" onclick="${back?`openScheduleModal('${back}')`:"closeModal()"}">${back?"Back":"Cancel"}</button>
      <button class="btn" onclick="saveLoanPay('${instId}','${back||""}')">Save Payment</button></div></div>`);
@@ -1043,17 +1085,22 @@ window.saveLoanPay = async function(instId, back){
   const i=STATE.loanInst.find(x=>x.id===instId); if(!i) return;
   const amt=$("lp_amount").value;
   if(!amt || Number(amt)<=0){ alert("Enter a payment amount"); return; }
-  const res=await sb.from("bills_loan_payments").insert({ loan_id:i.loan_id, schedule_id:instId,
+  const row={ loan_id:i.loan_id, schedule_id:instId,
     payment_date:$("lp_date").value||today(), amount:amt, method:$("lp_method").value,
-    reference_no:$("lp_ref").value.trim()||null, notes:$("lp_notes").value.trim()||null, created_by:STATE.user.id });
+    reference_no:$("lp_ref").value.trim()||null, notes:$("lp_notes").value.trim()||null, created_by:STATE.user.id };
+  try{ Object.assign(row, await uploadReceipt("lp_receipt","loans/"+i.loan_id) || {}); }
+  catch(e){ alert(e.message); return; }
+  const res=await sb.from("bills_loan_payments").insert(row);
   if(res.error){ alert(res.error.message); return; }
   closeModal(); await refresh();
   if(back) openScheduleModal(back);
 };
 window.delLoanPay = async function(pid, back){
   if(!confirm("Remove this loan payment?")) return;
+  const gone=STATE.loanPays.find(p=>p.id===pid);
   const r=await sb.from("bills_loan_payments").delete().eq("id",pid);
   if(r.error){ alert(r.error.message); return; }
+  if(gone) await dropReceipt(gone.receipt_path);
   closeModal(); await refresh();
   if(back) openScheduleModal(back);
 };
@@ -1078,6 +1125,11 @@ window.openTxModal = function(id, source){
      <div class="frow"><div class="field"><label>Method</label><select id="t_method">${methodOptions(t.method)}</select></div>
        <div class="field"><label>Reference / OR no.</label><input id="t_ref" value="${esc(t.reference_no||"")}"/></div></div>
      <div class="field one"><label>Notes</label><textarea id="t_notes" rows="2">${esc(t.notes||"")}</textarea></div>
+     ${t.receipt_path?`<div class="field one" style="margin-top:14px"><label>Attached receipt</label>
+       <div class="rcpt-row"><span>📎 ${esc(t.receipt_name||"receipt")}</span>
+         <a class="rcpt" onclick="viewReceipt('${t.receipt_path}')">View</a>
+         <label class="sub" style="margin-left:auto;cursor:pointer"><input type="checkbox" id="t_rcpt_del"/> remove it</label></div></div>`:""}
+     ${receiptFieldHTML("t_receipt", t.receipt_path?"Replace receipt":"Attach a receipt")}
    </div>
    <div class="mf"><button class="btn danger" onclick="voidTx('${id}','${source}')">Void</button>
      <button class="btn ghost" onclick="closeModal()">Cancel</button>
@@ -1088,10 +1140,16 @@ window.saveTx = async function(id, source){
   if(!amt || Number(amt)<=0){ alert("Enter a payment amount"); return; }
   const p={ payment_date:$("t_date").value||today(), amount:amt, method:$("t_method").value,
     reference_no:$("t_ref").value.trim()||null, notes:$("t_notes").value.trim()||null };
+  const t=STATE.tx.find(x=>x.id===id && x.source===source);
+  const folder = (source==="loan" ? "loans/"+(t&&t.loan_id) : "bills/"+(t&&t.ref_id));
+  let fresh=null, drop=null;
+  try{ fresh=await uploadReceipt("t_receipt", folder); }catch(e){ alert(e.message); return; }
+  if(fresh){ p.receipt_path=fresh.receipt_path; p.receipt_name=fresh.receipt_name; drop=t&&t.receipt_path; }
+  else if($("t_rcpt_del") && $("t_rcpt_del").checked){ p.receipt_path=null; p.receipt_name=null; drop=t&&t.receipt_path; }
   const table = source==="loan" ? "bills_loan_payments" : "bills_payments";
   const r=await sb.from(table).update(p).eq("id",id);
   if(r.error){ alert(r.error.message); return; }
-  const t=STATE.tx.find(x=>x.id===id);
+  if(drop) await dropReceipt(drop);
   if(source==="bill" && t) await syncStatus(t.ref_id);
   closeModal(); await refresh();
 };
@@ -1101,6 +1159,7 @@ window.voidTx = async function(id, source){
   const table = source==="loan" ? "bills_loan_payments" : "bills_payments";
   const r=await sb.from(table).delete().eq("id",id);
   if(r.error){ alert(r.error.message); return; }
+  if(t) await dropReceipt(t.receipt_path);
   if(source==="bill" && t) await syncStatus(t.ref_id);
   closeModal(); await refresh();
 };
@@ -1123,6 +1182,7 @@ window.openNewTxModal = function(){
      <div class="frow"><div class="field"><label>Method</label><select id="n_method">${methodOptions("Online Banking")}</select></div>
        <div class="field"><label>Reference / OR no.</label><input id="n_ref"/></div></div>
      <div class="field one"><label>Notes</label><textarea id="n_notes" rows="2"></textarea></div>
+     ${receiptFieldHTML("n_receipt")}
    </div>
    <div class="mf"><button class="btn ghost" onclick="closeModal()">Cancel</button>
      <button class="btn" onclick="saveNewTx()">Save Payment</button></div></div>`);
@@ -1139,8 +1199,12 @@ window.saveNewTx = async function(){
   let res;
   if(kind==="loan"){
     const i=STATE.loanInst.find(x=>x.id===rid); if(!i){ alert("Installment not found"); return; }
+    try{ Object.assign(base, await uploadReceipt("n_receipt","loans/"+i.loan_id) || {}); }
+    catch(e){ alert(e.message); return; }
     res=await sb.from("bills_loan_payments").insert(Object.assign({loan_id:i.loan_id, schedule_id:rid}, base));
   } else {
+    try{ Object.assign(base, await uploadReceipt("n_receipt","bills/"+rid) || {}); }
+    catch(e){ alert(e.message); return; }
     res=await sb.from("bills_payments").insert(Object.assign({statement_id:rid}, base));
   }
   if(res.error){ alert(res.error.message); return; }
