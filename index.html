@@ -112,6 +112,29 @@
   .chart-wrap{padding:18px;height:300px;position:relative}
   .util-bar{height:7px;border-radius:5px;background:var(--slatebg);overflow:hidden;margin-top:6px;width:130px}
   .util-bar span{display:block;height:100%;border-radius:5px}
+
+  /* ---------- Loans ---------- */
+  .loan-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:18px;margin-bottom:22px}
+  .loan-card{background:#fff;border:1px solid var(--line);border-radius:13px;box-shadow:var(--shadow);padding:18px}
+  .lc-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:14px}
+  .lc-title{font-weight:700;font-size:15px}
+  .lc-prog{margin-bottom:14px}
+  .prog{height:9px;border-radius:6px;background:var(--slatebg);overflow:hidden}
+  .prog span{display:block;height:100%;border-radius:6px}
+  .lc-stats{display:grid;grid-template-columns:1fr 1fr;gap:12px 14px;margin-bottom:14px}
+  .lc-stats .lbl{font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.03em}
+  .lc-stats .v{font-weight:700;font-size:14.5px;margin-top:2px}
+  .lc-actions{display:flex;gap:8px;flex-wrap:wrap}
+  .modal.wide{max-width:980px}
+  .sched-wrap{max-height:56vh;overflow:auto}
+  .sched-wrap th{position:sticky;top:0;background:#fff;z-index:1}
+  .amort-note{background:var(--bluebg);color:var(--brand2);padding:10px 12px;border-radius:9px;font-size:13px;margin-bottom:14px}
+  .closed-loan{opacity:.62}
+  #view-transactions .ph{flex-direction:column;align-items:stretch;gap:11px}
+  #view-transactions .ph .toolbar{width:100%}
+  #view-transactions .toolbar input[type=date]{width:136px}
+  #view-transactions .toolbar select{max-width:170px}
+  @media(max-width:920px){.loan-grid{grid-template-columns:1fr}}
   @media(max-width:920px){.kpis{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}.side{width:60px}.side .brand span,.nav a span,.side .who{display:none}.main{margin-left:60px}}
 </style>
 </head>
@@ -138,6 +161,8 @@
     <nav class="nav" id="nav">
       <a data-view="dashboard" class="active"><span class="ic">📊</span><span>Dashboard</span></a>
       <a data-view="bills"><span class="ic">🧾</span><span>Bills</span></a>
+      <a data-view="loans"><span class="ic">🚗</span><span>Loans & Mortgage</span></a>
+      <a data-view="transactions"><span class="ic">💸</span><span>Transactions</span></a>
       <a data-view="cards"><span class="ic">💳</span><span>Cards & Accounts</span></a>
       <a data-view="reports"><span class="ic">📈</span><span>Reports</span></a>
     </nav>
@@ -152,6 +177,8 @@
       <div class="toolbar">
         <button class="btn sm" id="addBillBtn">+ Add Bill</button>
         <button class="btn ghost sm" id="addAcctBtn">+ Add Account</button>
+        <button class="btn sm hidden" id="addLoanBtn">+ Add Loan</button>
+        <button class="btn sm hidden" id="addTxBtn">+ Record Payment</button>
       </div>
     </div>
     <div class="content">
@@ -162,6 +189,10 @@
         <div class="panel">
           <div class="ph"><h3>⚠️ Needs Attention — Overdue & Due Soon</h3></div>
           <div class="pb"><div id="alertsTable"></div></div>
+        </div>
+        <div class="panel">
+          <div class="ph"><h3>🚗 Loan & Mortgage Amortizations — Overdue & Due Soon</h3><span class="sub" id="loanMiniSum"></span></div>
+          <div class="pb"><div id="loanAlertsTable"></div></div>
         </div>
         <div class="grid2">
           <div class="panel">
@@ -190,6 +221,41 @@
         </div>
       </section>
 
+      <!-- LOANS & MORTGAGE -->
+      <section id="view-loans" class="hidden">
+        <div class="kpis" id="loanKpis"></div>
+        <div id="loanCards"></div>
+        <div class="grid2">
+          <div class="panel"><div class="ph"><h3>Outstanding Principal by Loan</h3></div><div class="chart-wrap"><canvas id="chartLoanOut"></canvas></div></div>
+          <div class="panel"><div class="ph"><h3>Paid vs Remaining</h3></div><div class="chart-wrap"><canvas id="chartLoanProg"></canvas></div></div>
+        </div>
+        <div class="panel">
+          <div class="ph"><h3>Next 12 Months — Amortization Schedule</h3></div>
+          <div class="pb"><div id="loanUpcoming"></div></div>
+        </div>
+      </section>
+
+      <!-- TRANSACTIONS -->
+      <section id="view-transactions" class="hidden">
+        <div class="kpis" id="txKpis"></div>
+        <div class="panel">
+          <div class="ph">
+            <h3>Payment Transactions</h3>
+            <div class="toolbar">
+              <input id="txSearch" placeholder="Search name, reference, notes…" style="width:180px"/>
+              <select id="txSource"><option value="">All sources</option><option value="bill">Bills &amp; cards</option><option value="loan">Loans</option></select>
+              <select id="txCategory"><option value="">All categories</option></select>
+              <select id="txMethod"><option value="">All methods</option></select>
+              <input id="txFrom" type="date" title="From date"/>
+              <input id="txTo" type="date" title="To date"/>
+              <button class="btn ghost sm" id="txClear">Clear</button>
+              <button class="btn ghost sm" id="txExport">⬇ CSV</button>
+            </div>
+          </div>
+          <div class="pb"><div id="txTable"></div></div>
+        </div>
+      </section>
+
       <!-- CARDS / ACCOUNTS -->
       <section id="view-cards" class="hidden">
         <div class="panel">
@@ -206,6 +272,8 @@
           <div class="panel"><div class="ph"><h3>Spending by Account</h3></div><div class="chart-wrap"><canvas id="chartAcct"></canvas></div></div>
         </div>
         <div class="panel"><div class="ph"><h3>Monthly Total Billed vs Paid</h3></div><div class="chart-wrap"><canvas id="chartMonthly"></canvas></div></div>
+        <div class="kpis" id="repLoanKpis"></div>
+        <div class="panel"><div class="ph"><h3>Loans — Principal vs Interest vs Charges</h3></div><div class="chart-wrap"><canvas id="chartLoanMix"></canvas></div></div>
       </section>
 
     </div>
@@ -228,7 +296,7 @@ const today = () => new Date().toISOString().slice(0,10);
 const fmtDate = d => d ? new Date(d+"T00:00:00").toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"}) : "—";
 const esc = s => (s==null?"":String(s)).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
-let STATE = { user:null, profile:null, overview:[], accounts:[], payments:[] };
+let STATE = { user:null, profile:null, overview:[], accounts:[], payments:[], loans:[], loanInst:[], loanPays:[], tx:[] };
 let CHARTS = {};
 
 /* ============== AUTH ============== */
@@ -275,14 +343,22 @@ async function ensureProfile(name){
 
 /* ============== DATA ============== */
 async function loadAll(){
-  const [ov, ac, pm] = await Promise.all([
+  const [ov, ac, pm, ln, li, lp, tx] = await Promise.all([
     sb.from("bills_overview").select("*").order("due_date",{ascending:true}),
     sb.from("bills_accounts").select("*").order("name"),
-    sb.from("bills_payments").select("*")
+    sb.from("bills_payments").select("*"),
+    sb.from("bills_loans_overview").select("*").order("name"),
+    sb.from("bills_loan_installments").select("*").order("due_date",{ascending:true}).limit(10000),
+    sb.from("bills_loan_payments").select("*").limit(10000),
+    sb.from("bills_transactions").select("*").order("payment_date",{ascending:false}).limit(10000)
   ]);
   STATE.overview = ov.data||[];
   STATE.accounts = ac.data||[];
   STATE.payments = pm.data||[];
+  STATE.loans    = ln.data||[];
+  STATE.loanInst = li.data||[];
+  STATE.loanPays = lp.data||[];
+  STATE.tx       = tx.data||[];
 }
 
 function effStatus(r){ return r.is_overdue ? "overdue" : r.computed_status; }
@@ -385,6 +461,174 @@ function renderCards(){
   }).join("")}</tbody></table>`;
 }
 
+/* ============== LOANS / MORTGAGE ============== */
+const LOAN_TYPES={car_loan:{label:"Car Loan",icon:"🚗"},housing_loan:{label:"Housing Loan / Mortgage",icon:"🏡"}};
+const RATE_TYPES={diminishing:"Diminishing balance",add_on:"Add-on (flat) rate"};
+const loanIcon = t => (LOAN_TYPES[t]||{icon:"🏦"}).icon;
+const loanLabel = t => (LOAN_TYPES[t]||{label:t}).label;
+const activeLoans = () => STATE.loans.filter(l=>l.status==="active");
+const instOf = id => STATE.loanInst.filter(i=>i.loan_id===id).sort((a,b)=>a.installment_no-b.installment_no);
+const instStatus = i => i.is_overdue ? "overdue" : i.computed_status;
+let SCHED_LOAN = null;
+
+function instBadge(i){
+  const s=instStatus(i);
+  if(s==="overdue") return `<span class="badge b-overdue">● Overdue</span>`;
+  if(s==="paid")    return `<span class="badge b-paid">● Paid</span>`;
+  if(s==="partial") return `<span class="badge b-partial">● Partial</span>`;
+  if(i.days_until_due!=null && i.days_until_due>=0 && i.days_until_due<=7) return `<span class="badge b-due">● Due in ${i.days_until_due}d</span>`;
+  return `<span class="badge b-unpaid">● Unpaid</span>`;
+}
+function nextInstOf(l){
+  if(!l.next_installment_no) return null;
+  return STATE.loanInst.find(i=>i.loan_id===l.id && i.installment_no===l.next_installment_no) || null;
+}
+/* Estimator that mirrors the database schedule generator */
+function calcAmort(P, ratePct, n, rateType){
+  P=Number(P||0); ratePct=Number(ratePct||0); n=Number(n||0);
+  if(!(P>0 && n>0)) return null;
+  if(rateType==="add_on"){ const ti=P*(ratePct/100)*(n/12); return {monthly:(P+ti)/n, interest:ti}; }
+  const r=ratePct/100/12;
+  const A = r>0 ? P*r/(1-Math.pow(1+r,-n)) : P/n;
+  return {monthly:A, interest:A*n-P};
+}
+
+function renderLoanKPIs(){
+  const act=activeLoans();
+  const outP  = act.reduce((s,l)=>s+Number(l.outstanding_principal||0),0);
+  const remain= act.reduce((s,l)=>s+Number(l.remaining_payable||0),0);
+  const month = act.reduce((s,l)=>s+Number(l.next_due_amount||0),0);
+  const odAmt = act.reduce((s,l)=>s+Number(l.overdue_amount||0),0);
+  const odCnt = act.reduce((s,l)=>s+Number(l.overdue_count||0),0);
+  const nd = act.map(l=>l.next_due_date).filter(Boolean).sort();
+  $("loanKpis").innerHTML=`
+    ${kpiCard("Outstanding Principal",money(outP),`${act.length} active loan(s)`,"blue")}
+    ${kpiCard("Monthly Amortization",money(month),"total across active loans","slate")}
+    ${kpiCard("Overdue Amortization",money(odAmt),`${odCnt} installment(s) past due`,"red")}
+    ${kpiCard("Remaining Payable",money(remain),nd.length?("Next due "+fmtDate(nd[0])):"—","amber")}`;
+}
+
+function renderLoanCards(){
+  if(!STATE.loans.length){
+    $("loanCards").innerHTML=`<div class="panel"><div class="empty">No loans yet. Click “+ Add Loan” to set up a car loan or mortgage — the full amortization schedule is generated for you.</div></div>`;
+    return;
+  }
+  $("loanCards").innerHTML=`<div class="loan-grid">${STATE.loans.map(l=>{
+    const pct=Number(l.progress_pct||0);
+    const col=Number(l.overdue_count)>0?"var(--red)":"var(--green)";
+    const ni=nextInstOf(l);
+    return `<div class="loan-card ${l.status!=="active"?"closed-loan":""}">
+      <div class="lc-head">
+        <div><div class="lc-title">${loanIcon(l.loan_type)} ${esc(l.name)}</div>
+          <div class="sub">${esc(l.lender||"—")}${l.account_number?" · "+esc(l.account_number):""}${l.collateral?"<br>"+esc(l.collateral):""}</div></div>
+        <span class="tag">${esc(loanLabel(l.loan_type))}</span>
+      </div>
+      <div class="lc-prog">
+        <div class="prog"><span style="width:${pct}%;background:${col}"></span></div>
+        <div class="sub" style="margin-top:6px">${pct}% paid · ${l.installments_paid}/${l.installments} installments · matures ${fmtDate(l.maturity_date)}</div>
+      </div>
+      <div class="lc-stats">
+        <div><div class="lbl">Outstanding principal</div><div class="v">${money(l.outstanding_principal)}</div></div>
+        <div><div class="lbl">Monthly amortization</div><div class="v">${money(l.next_due_amount||0)}</div></div>
+        <div><div class="lbl">Next due</div><div class="v">${l.next_due_date?fmtDate(l.next_due_date):"Fully paid 🎉"}</div></div>
+        <div><div class="lbl">Interest rate</div><div class="v">${Number(l.interest_rate)}% <span class="sub">${l.rate_type==="add_on"?"add-on":"dim."}</span></div></div>
+        <div><div class="lbl">Amount financed</div><div class="v">${money(l.principal)}</div></div>
+        <div><div class="lbl">Total interest</div><div class="v">${money(l.total_interest)}</div></div>
+      </div>
+      ${Number(l.overdue_count)>0?`<div class="msg err" style="margin:0 0 12px">⚠️ ${l.overdue_count} overdue installment(s) — ${money(l.overdue_amount)}</div>`:""}
+      <div class="lc-actions">
+        ${ni?`<button class="btn sm" onclick="openLoanPayModal('${ni.id}')">Pay #${l.next_installment_no}</button>`:""}
+        <button class="btn ghost sm" onclick="openScheduleModal('${l.id}')">Amortization schedule</button>
+        <button class="btn ghost sm" onclick="openLoanModal('${l.id}')">Edit</button>
+      </div>
+    </div>`;}).join("")}</div>`;
+}
+
+function instTableHTML(rows, showLoan){
+  if(!rows.length) return `<div class="empty">Nothing to show.</div>`;
+  return `<table><thead><tr>
+    ${showLoan?"<th>Loan</th>":""}<th>#</th><th>Due Date</th><th class="num">Opening Bal.</th>
+    <th class="num">Principal</th><th class="num">Interest</th><th class="num">Total Due</th>
+    <th class="num">Balance</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(i=>`<tr>
+    ${showLoan?`<td><div class="acct">${loanIcon(i.loan_type)} ${esc(i.loan_name)}</div><div class="sub">${esc(i.lender||"")}</div></td>`:""}
+    <td>${i.installment_no}<span class="sub"> / ${i.term_months}</span></td>
+    <td>${fmtDate(i.due_date)}</td>
+    <td class="num sub">${money(i.opening_balance)}</td>
+    <td class="num">${money(i.principal_component)}</td>
+    <td class="num">${money(i.interest_component)}</td>
+    <td class="num"><b>${money(i.total_due)}</b>${Number(i.other_charges)>0?`<div class="sub">incl. ${money(i.other_charges)} charges</div>`:""}</td>
+    <td class="num">${Number(i.balance)>0.005?money(i.balance):`<span class="sub">${money(0)}</span>`}</td>
+    <td>${instBadge(i)}</td>
+    <td class="num" style="white-space:nowrap"><button class="btn ${i.computed_status==="paid"?"ghost ":""}sm" onclick="openLoanPayModal('${i.id}')">${i.computed_status==="paid"?"View":"Pay"}</button></td>
+  </tr>`).join("")}</tbody></table>`;
+}
+
+function loanAlertRows(){
+  return STATE.loanInst.filter(i=>i.loan_status==="active" && i.computed_status!=="paid" &&
+      (i.is_overdue || (i.days_until_due!=null && i.days_until_due<=10)))
+    .sort((a,b)=>new Date(a.due_date)-new Date(b.due_date));
+}
+function renderLoanAlerts(){
+  const rows=loanAlertRows();
+  const amt=rows.reduce((s,i)=>s+Number(i.balance),0);
+  $("loanMiniSum").textContent = rows.length? `${rows.length} amortization(s) · ${money(amt)}` : "";
+  $("loanAlertsTable").innerHTML = rows.length ? instTableHTML(rows,true)
+    : `<div class="empty">🎉 No loan amortization overdue or due within 10 days.</div>`;
+}
+
+function renderLoanUpcoming(){
+  const end=new Date(); end.setMonth(end.getMonth()+12);
+  const rows=STATE.loanInst.filter(i=>i.loan_status==="active" && (i.is_overdue ||
+      (new Date(i.due_date+"T00:00:00")<=end && i.computed_status!=="paid")))
+    .sort((a,b)=>new Date(a.due_date)-new Date(b.due_date));
+  $("loanUpcoming").innerHTML = rows.length ? instTableHTML(rows,true)
+    : `<div class="empty">No amortizations scheduled in the next 12 months.</div>`;
+}
+
+function renderLoanCharts(){
+  const act=activeLoans();
+  destroy("loanOut");
+  if(act.length){
+    CHARTS.loanOut=new Chart($("chartLoanOut"),{type:"doughnut",
+      data:{labels:act.map(l=>l.name),datasets:[{data:act.map(l=>Number(l.outstanding_principal||0)),backgroundColor:PALETTE}]},
+      options:{plugins:{legend:{position:"right"}},maintainAspectRatio:false,cutout:"60%"}});
+  }
+  destroy("loanProg");
+  if(STATE.loans.length){
+    CHARTS.loanProg=new Chart($("chartLoanProg"),{type:"bar",
+      data:{labels:STATE.loans.map(l=>l.name),datasets:[
+        {label:"Paid",data:STATE.loans.map(l=>Number(l.total_paid||0)),backgroundColor:"#16a34a",borderRadius:5},
+        {label:"Remaining",data:STATE.loans.map(l=>Number(l.remaining_payable||0)),backgroundColor:"#cbd5e1",borderRadius:5}]},
+      options:{indexAxis:"y",plugins:{legend:{position:"top"}},maintainAspectRatio:false,
+        scales:{x:{stacked:true,ticks:{callback:v=>"₱"+(v/1000)+"k"}},y:{stacked:true}}}});
+  }
+}
+
+function renderLoans(){ renderLoanKPIs(); renderLoanCards(); renderLoanUpcoming(); renderLoanCharts(); }
+
+function renderLoanReport(){
+  const L=STATE.loans;
+  const principal=L.reduce((s,l)=>s+Number(l.principal||0),0);
+  const interest =L.reduce((s,l)=>s+Number(l.total_interest||0),0);
+  const paid     =L.reduce((s,l)=>s+Number(l.total_paid||0),0);
+  const remain   =L.reduce((s,l)=>s+Number(l.remaining_payable||0),0);
+  $("repLoanKpis").innerHTML=`
+    ${kpiCard("Loans — Amount Financed",money(principal),L.length+" loan(s)","blue")}
+    ${kpiCard("Total Interest (life of loans)",money(interest),principal?((interest/principal*100).toFixed(1)+"% of principal"):"","amber")}
+    ${kpiCard("Loan Payments Made",money(paid),"","green")}
+    ${kpiCard("Loans Remaining Payable",money(remain),"","red")}`;
+  destroy("loanMix");
+  if(L.length){
+    CHARTS.loanMix=new Chart($("chartLoanMix"),{type:"bar",
+      data:{labels:L.map(l=>l.name),datasets:[
+        {label:"Principal",data:L.map(l=>Number(l.principal||0)),backgroundColor:"#2563eb",borderRadius:5},
+        {label:"Interest",data:L.map(l=>Number(l.total_interest||0)),backgroundColor:"#d97706",borderRadius:5},
+        {label:"Other charges",data:L.map(l=>Math.max(0,Number(l.total_scheduled||0)-Number(l.principal||0)-Number(l.total_interest||0))),backgroundColor:"#94a3b8",borderRadius:5}]},
+      options:{plugins:{legend:{position:"top"}},maintainAspectRatio:false,
+        scales:{x:{stacked:true},y:{stacked:true,ticks:{callback:v=>"₱"+(v/1000)+"k"}}}}});
+  }
+}
+
 /* ============== CHARTS ============== */
 function destroy(k){ if(CHARTS[k]){CHARTS[k].destroy(); delete CHARTS[k];} }
 const PALETTE=["#2563eb","#16a34a","#d97706","#dc2626","#7c3aed","#0891b2","#db2777","#65a30d","#ea580c","#475569","#0d9488","#9333ea"];
@@ -440,6 +684,87 @@ function renderReports(){
       {label:"Billed",data:billed,backgroundColor:"#94a3b8",borderRadius:6},
       {label:"Paid",data:paid,backgroundColor:"#16a34a",borderRadius:6}]},
     options:{plugins:{legend:{position:"top"}},maintainAspectRatio:false,scales:{y:{ticks:{callback:v=>"₱"+(v/1000)+"k"}}}}});
+}
+
+/* ============== TRANSACTIONS ============== */
+const catIcon = c => (c in LOAN_TYPES) ? LOAN_TYPES[c].icon : typeIcon(c);
+const catLabel = c => (c in LOAN_TYPES) ? LOAN_TYPES[c].label : String(c||"").replace(/_/g," ").replace(/\b\w/g,m=>m.toUpperCase());
+
+function txFiltered(){
+  const q=($("txSearch").value||"").toLowerCase().trim();
+  const src=$("txSource").value, cat=$("txCategory").value, mth=$("txMethod").value;
+  const from=$("txFrom").value, to=$("txTo").value;
+  return STATE.tx.filter(t=>{
+    if(src && t.source!==src) return false;
+    if(cat && t.category!==cat) return false;
+    if(mth && (t.method||"")!==mth) return false;
+    if(from && t.payment_date < from) return false;
+    if(to   && t.payment_date > to) return false;
+    if(q){
+      const hay=[t.title,t.subtitle,t.counterparty,t.method,t.reference_no,t.notes].join(" ").toLowerCase();
+      if(!hay.includes(q)) return false;
+    }
+    return true;
+  }).sort((a,b)=> b.payment_date.localeCompare(a.payment_date) || String(b.created_at||"").localeCompare(String(a.created_at||"")));
+}
+
+function renderTx(){
+  const rows=txFiltered();
+  const total=rows.reduce((s,t)=>s+Number(t.amount),0);
+  const bills=rows.filter(t=>t.source==="bill").reduce((s,t)=>s+Number(t.amount),0);
+  const loans=rows.filter(t=>t.source==="loan").reduce((s,t)=>s+Number(t.amount),0);
+  const months=new Set(rows.map(t=>t.payment_date.slice(0,7)));
+  $("txKpis").innerHTML=`
+    ${kpiCard("Total in View",money(total),`${rows.length} of ${STATE.tx.length} transactions`,"blue")}
+    ${kpiCard("Bills & Cards",money(bills),rows.filter(t=>t.source==="bill").length+" payment(s)","slate")}
+    ${kpiCard("Loans & Mortgage",money(loans),rows.filter(t=>t.source==="loan").length+" payment(s)","amber")}
+    ${kpiCard("Monthly Average",money(months.size?total/months.size:0),months.size+" month(s) covered","green")}`;
+  if(!rows.length){ $("txTable").innerHTML=`<div class="empty">No transactions match your filters.</div>`; return; }
+  let run=0;
+  $("txTable").innerHTML=`<table><thead><tr>
+    <th>Date</th><th>Description</th><th>Category</th><th>Method</th><th>Reference</th>
+    <th class="num">Amount</th><th></th></tr></thead><tbody>${rows.map(t=>{
+    run+=Number(t.amount);
+    return `<tr>
+      <td>${fmtDate(t.payment_date)}${t.due_date?`<div class="sub">due ${fmtDate(t.due_date)}</div>`:""}</td>
+      <td><div class="acct">${catIcon(t.category)} ${esc(t.title)}</div><div class="sub">${esc(t.subtitle||"")}${t.counterparty?" · "+esc(t.counterparty):""}</div></td>
+      <td><span class="tag">${esc(catLabel(t.category))}</span><div class="sub">${t.source==="loan"?"loan":"bill"}</div></td>
+      <td>${esc(t.method||"—")}</td>
+      <td class="sub">${esc(t.reference_no||"—")}${t.notes?`<div class="sub">${esc(t.notes)}</div>`:""}</td>
+      <td class="num"><b>${money(t.amount)}</b></td>
+      <td class="num" style="white-space:nowrap">
+        <button class="btn ghost sm" onclick="openTxModal('${t.id}','${t.source}')">Edit</button>
+        <button class="btn ghost sm" onclick="voidTx('${t.id}','${t.source}')">Void</button>
+      </td></tr>`;}).join("")}
+    <tr><td colspan="5" style="text-align:right"><b>Total shown</b></td><td class="num"><b>${money(run)}</b></td><td></td></tr>
+    </tbody></table>`;
+}
+
+function fillTxFilters(){
+  const cats=[...new Set(STATE.tx.map(t=>t.category).filter(Boolean))].sort();
+  const mths=[...new Set(STATE.tx.map(t=>t.method).filter(Boolean))].sort();
+  const keepC=$("txCategory").value, keepM=$("txMethod").value;
+  $("txCategory").innerHTML=`<option value="">All categories</option>`+cats.map(c=>`<option value="${esc(c)}" ${c===keepC?"selected":""}>${esc(catLabel(c))}</option>`).join("");
+  $("txMethod").innerHTML=`<option value="">All methods</option>`+mths.map(m=>`<option value="${esc(m)}" ${m===keepM?"selected":""}>${esc(m)}</option>`).join("");
+}
+
+function txExportCsv(){
+  const rows=txFiltered();
+  if(!rows.length){ alert("Nothing to export with the current filters."); return; }
+  const q=v=>`"${String(v==null?"":v).replace(/"/g,'""')}"`;
+  const head=["Payment Date","Source","Description","Detail","Category","Provider/Lender","Due Date","Method","Reference","Amount","Currency","Notes"];
+  const body=rows.map(t=>[t.payment_date,t.source,t.title,t.subtitle,catLabel(t.category),t.counterparty,t.due_date,
+    t.method,t.reference_no,Number(t.amount).toFixed(2),t.currency,t.notes].map(q).join(","));
+  const csv=[head.map(q).join(",")].concat(body).join("\r\n");
+  const blob=new Blob(["﻿"+csv],{type:"text/csv;charset=utf-8;"});
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob); a.download=`transactions-${today()}.csv`;
+  document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();},500);
+}
+
+function clearTxFilters(){
+  ["txSearch","txSource","txCategory","txMethod","txFrom","txTo"].forEach(k=>$(k).value="");
+  renderTx();
 }
 
 /* ============== MODALS ============== */
@@ -574,21 +899,261 @@ async function syncStatus(sid){
   await sb.from("bills_statements").update({status}).eq("id",sid);
 }
 
+/* --- Loan modal --- */
+function loanTypeOptions(sel){ return Object.entries(LOAN_TYPES).map(([k,v])=>`<option value="${k}" ${k===sel?"selected":""}>${v.icon} ${v.label}</option>`).join(""); }
+function rateTypeOptions(sel){ return Object.entries(RATE_TYPES).map(([k,v])=>`<option value="${k}" ${k===sel?"selected":""}>${v}</option>`).join(""); }
+
+window.openLoanModal = function(id){
+  const l = id ? STATE.loans.find(x=>x.id===id) : {};
+  const t = today();
+  modal(`<div class="modal"><div class="mh"><h3>${id?"Edit":"Add"} Car Loan / Mortgage</h3><button class="x" onclick="closeModal()">×</button></div>
+   <div class="mb">
+     <div class="frow"><div class="field"><label>Loan name *</label><input id="l_name" value="${esc(l.name||"")}" placeholder="e.g. Toyota Vios — Auto Loan"/></div>
+       <div class="field"><label>Loan type</label><select id="l_type">${loanTypeOptions(l.loan_type||"car_loan")}</select></div></div>
+     <div class="frow"><div class="field"><label>Lender / bank</label><input id="l_lender" value="${esc(l.lender||"")}" placeholder="BPI, Pag-IBIG, BDO…"/></div>
+       <div class="field"><label>Loan account no.</label><input id="l_acctno" value="${esc(l.account_number||"")}"/></div></div>
+     <div class="field one" style="margin-bottom:14px"><label>Collateral / property</label><input id="l_collateral" value="${esc(l.collateral||"")}" placeholder="Unit, plate no., or property address"/></div>
+     <div class="frow"><div class="field"><label>Amount financed (principal) *</label><input id="l_principal" type="number" step="0.01" value="${l.principal??""}"/></div>
+       <div class="field"><label>Interest rate (% per year) *</label><input id="l_rate" type="number" step="0.0001" value="${l.interest_rate??""}"/></div></div>
+     <div class="frow"><div class="field"><label>Rate basis</label><select id="l_ratetype">${rateTypeOptions(l.rate_type||"diminishing")}</select></div>
+       <div class="field"><label>Term (months) *</label><input id="l_term" type="number" min="1" max="480" value="${l.term_months??""}"/></div></div>
+     <div class="frow"><div class="field"><label>First due date *</label><input id="l_first" type="date" value="${l.first_due_date||t}"/></div>
+       <div class="field"><label>Status</label><select id="l_status">
+         <option value="active" ${l.status!=="closed"&&l.status!=="defaulted"?"selected":""}>Active</option>
+         <option value="closed" ${l.status==="closed"?"selected":""}>Fully paid / closed</option>
+         <option value="defaulted" ${l.status==="defaulted"?"selected":""}>Defaulted</option></select></div></div>
+     <div class="frow"><div class="field"><label>Monthly amortization <span class="sub">(blank = compute)</span></label><input id="l_amort" type="number" step="0.01" value="${l.monthly_amortization??""}" placeholder="as quoted by lender"/></div>
+       <div class="field"><label>Other monthly charges</label><input id="l_charges" type="number" step="0.01" value="${l.other_monthly_charges??0}" placeholder="MRI, fire insurance…"/></div></div>
+     <div class="amort-note" id="l_preview">Enter principal, rate and term to preview the amortization.</div>
+     <div class="field one"><label>Notes</label><textarea id="l_notes" rows="2">${esc(l.notes||"")}</textarea></div>
+   </div>
+   <div class="mf">${id?`<button class="btn danger" onclick="delLoan('${id}')">Delete</button>`:""}
+     <button class="btn ghost" onclick="closeModal()">Cancel</button>
+     <button class="btn" onclick="saveLoan('${id||""}')">Save & build schedule</button></div></div>`);
+  ["l_principal","l_rate","l_term","l_ratetype","l_amort","l_charges"].forEach(k=>{
+    const e=$(k); if(e){ e.oninput=loanPreview; e.onchange=loanPreview; }});
+  loanPreview();
+};
+function loanPreview(){
+  const box=$("l_preview"); if(!box) return;
+  const P=$("l_principal").value, rate=$("l_rate").value, n=Number($("l_term").value||0), rt=$("l_ratetype").value;
+  const override=Number($("l_amort").value||0), charges=Number($("l_charges").value||0);
+  const c=calcAmort(P,rate,n,rt);
+  if(!c){ box.innerHTML="Enter principal, rate and term to preview the amortization."; return; }
+  const monthly = override>0 ? override : c.monthly;
+  const totalInt = override>0 ? (override*n - Number(P)) : c.interest;
+  box.innerHTML = `Estimated monthly amortization <b>${money(monthly)}</b>${charges>0?` + ${money(charges)} charges = <b>${money(monthly+charges)}</b>`:""}
+    · ${n} months · total interest ≈ <b>${money(totalInt)}</b> · total payable ≈ <b>${money(monthly*n + charges*n)}</b>
+    <div class="sub" style="margin-top:4px">Exact per-month figures are computed by the database when you save.</div>`;
+}
+window.saveLoan = async function(id){
+  const p={ name:$("l_name").value.trim(), loan_type:$("l_type").value, lender:$("l_lender").value.trim()||null,
+    account_number:$("l_acctno").value.trim()||null, collateral:$("l_collateral").value.trim()||null,
+    principal:$("l_principal").value, interest_rate:$("l_rate").value||0, rate_type:$("l_ratetype").value,
+    term_months:$("l_term").value, first_due_date:$("l_first").value, status:$("l_status").value,
+    monthly_amortization:$("l_amort").value||null, other_monthly_charges:$("l_charges").value||0,
+    notes:$("l_notes").value.trim()||null };
+  if(!p.name || !p.principal || !p.term_months || !p.first_due_date){ alert("Name, principal, term and first due date are required."); return; }
+  let loanId=id, res;
+  if(id){ res=await sb.from("bills_loans").update(p).eq("id",id); }
+  else { p.created_by=STATE.user.id; res=await sb.from("bills_loans").insert(p).select("id").single(); loanId=res.data&&res.data.id; }
+  if(res.error){ alert(res.error.message); return; }
+  const g=await sb.rpc("bills_generate_loan_schedule",{p_loan_id:loanId});
+  if(g.error){ alert("Loan saved, but the schedule could not be generated: "+g.error.message); }
+  closeModal(); await refresh();
+};
+window.delLoan = async function(id){
+  if(!confirm("Delete this loan, its amortization schedule and ALL recorded payments?")) return;
+  const r=await sb.from("bills_loans").delete().eq("id",id);
+  if(r.error){ alert(r.error.message); return; } closeModal(); await refresh();
+};
+
+/* --- Amortization schedule modal --- */
+window.openScheduleModal = function(loanId){
+  const l=STATE.loans.find(x=>x.id===loanId); if(!l) return;
+  SCHED_LOAN=loanId;
+  const rows=instOf(loanId);
+  modal(`<div class="modal wide"><div class="mh"><h3>${loanIcon(l.loan_type)} ${esc(l.name)} — Amortization Schedule</h3><button class="x" onclick="closeSched()">×</button></div>
+   <div class="mb" style="padding:0">
+     <div style="padding:16px 22px;background:var(--slatebg);display:grid;grid-template-columns:repeat(4,1fr);gap:14px">
+       <div><div class="lbl sub">Principal</div><div><b>${money(l.principal)}</b></div></div>
+       <div><div class="lbl sub">Rate</div><div><b>${Number(l.interest_rate)}%</b> ${esc(RATE_TYPES[l.rate_type]||"")}</div></div>
+       <div><div class="lbl sub">Term</div><div><b>${l.term_months} months</b> · ends ${fmtDate(l.maturity_date)}</div></div>
+       <div><div class="lbl sub">Total interest</div><div><b>${money(l.total_interest)}</b></div></div>
+     </div>
+     <div class="sched-wrap">${instTableHTML(rows,false)}</div>
+   </div>
+   <div class="mf"><button class="btn ghost" onclick="regenSchedule('${loanId}')">Rebuild schedule</button>
+     <button class="btn" onclick="closeSched()">Close</button></div></div>`);
+};
+window.closeSched = function(){ SCHED_LOAN=null; closeModal(); };
+window.regenSchedule = async function(loanId){
+  if(!confirm("Rebuild the amortization schedule from the loan terms? Installments that already have payments are kept.")) return;
+  const g=await sb.rpc("bills_generate_loan_schedule",{p_loan_id:loanId});
+  if(g.error){ alert(g.error.message); return; }
+  await refresh(); openScheduleModal(loanId);
+};
+
+/* --- Loan payment modal --- */
+window.openLoanPayModal = function(instId){
+  const i=STATE.loanInst.find(x=>x.id===instId); if(!i) return;
+  const back=SCHED_LOAN;
+  const pays=STATE.loanPays.filter(p=>p.schedule_id===instId).sort((a,b)=>new Date(b.payment_date)-new Date(a.payment_date));
+  modal(`<div class="modal"><div class="mh"><h3>Loan Payment — Installment #${i.installment_no}</h3><button class="x" onclick="closeModal()">×</button></div>
+   <div class="mb">
+     <div class="panel" style="box-shadow:none;margin-bottom:16px;background:var(--slatebg)">
+       <div style="padding:12px 16px">
+         <div class="acct">${loanIcon(i.loan_type)} ${esc(i.loan_name)}</div>
+         <div class="sub">Due ${fmtDate(i.due_date)} · Amortization ${money(i.total_due)} (principal ${money(i.principal_component)} + interest ${money(i.interest_component)}${Number(i.other_charges)>0?" + charges "+money(i.other_charges):""})</div>
+         <div class="sub">Paid ${money(i.total_paid)} · <b>Balance ${money(i.balance)}</b> · Remaining loan balance after this installment: ${money(i.closing_balance)}</div>
+       </div></div>
+     <div class="frow"><div class="field"><label>Payment date</label><input id="lp_date" type="date" value="${today()}"/></div>
+       <div class="field"><label>Amount *</label><input id="lp_amount" type="number" step="0.01" value="${Number(i.balance)>0?Number(i.balance).toFixed(2):""}"/></div></div>
+     <div class="frow"><div class="field"><label>Method</label><select id="lp_method"><option>Auto-debit</option><option>Online Banking</option><option>Bank Transfer</option><option>Over-the-counter</option><option>Salary deduction</option><option>GCash</option><option>Maya</option><option>Cash</option><option>Check</option><option>Other</option></select></div>
+       <div class="field"><label>Reference / OR no.</label><input id="lp_ref"/></div></div>
+     <div class="field one"><label>Notes</label><textarea id="lp_notes" rows="2"></textarea></div>
+     ${pays.length?`<div class="field one"><label>Payment history</label>${pays.map(p=>`<div class="sub" style="padding:5px 0;border-bottom:1px solid var(--line)">${fmtDate(p.payment_date)} · ${money(p.amount)} · ${esc(p.method||"")} ${p.reference_no?"· "+esc(p.reference_no):""} <a style="color:var(--red);cursor:pointer;float:right" onclick="delLoanPay('${p.id}','${back||""}')">remove</a></div>`).join("")}</div>`:""}
+   </div>
+   <div class="mf"><button class="btn ghost" onclick="${back?`openScheduleModal('${back}')`:"closeModal()"}">${back?"Back":"Cancel"}</button>
+     <button class="btn" onclick="saveLoanPay('${instId}','${back||""}')">Save Payment</button></div></div>`);
+};
+window.saveLoanPay = async function(instId, back){
+  const i=STATE.loanInst.find(x=>x.id===instId); if(!i) return;
+  const amt=$("lp_amount").value;
+  if(!amt || Number(amt)<=0){ alert("Enter a payment amount"); return; }
+  const res=await sb.from("bills_loan_payments").insert({ loan_id:i.loan_id, schedule_id:instId,
+    payment_date:$("lp_date").value||today(), amount:amt, method:$("lp_method").value,
+    reference_no:$("lp_ref").value.trim()||null, notes:$("lp_notes").value.trim()||null, created_by:STATE.user.id });
+  if(res.error){ alert(res.error.message); return; }
+  closeModal(); await refresh();
+  if(back) openScheduleModal(back);
+};
+window.delLoanPay = async function(pid, back){
+  if(!confirm("Remove this loan payment?")) return;
+  const r=await sb.from("bills_loan_payments").delete().eq("id",pid);
+  if(r.error){ alert(r.error.message); return; }
+  closeModal(); await refresh();
+  if(back) openScheduleModal(back);
+};
+
+/* --- Transaction modals --- */
+const METHODS=["Auto-debit","Online Banking","Bank Transfer","Over-the-counter","Salary deduction","GCash","Maya","Cash","Check","Credit Card","Other"];
+function methodOptions(sel){
+  const list = METHODS.includes(sel)||!sel ? METHODS : [sel].concat(METHODS);
+  return list.map(m=>`<option ${m===sel?"selected":""}>${esc(m)}</option>`).join("");
+}
+
+window.openTxModal = function(id, source){
+  const t=STATE.tx.find(x=>x.id===id && x.source===source); if(!t) return;
+  modal(`<div class="modal"><div class="mh"><h3>Edit Transaction</h3><button class="x" onclick="closeModal()">×</button></div>
+   <div class="mb">
+     <div class="panel" style="box-shadow:none;margin-bottom:16px;background:var(--slatebg)"><div style="padding:12px 16px">
+       <div class="acct">${catIcon(t.category)} ${esc(t.title)}</div>
+       <div class="sub">${esc(t.subtitle||"")}${t.counterparty?" · "+esc(t.counterparty):""} · ${t.source==="loan"?"loan payment":"bill payment"}${t.due_date?" · due "+fmtDate(t.due_date):""}</div>
+     </div></div>
+     <div class="frow"><div class="field"><label>Payment date *</label><input id="t_date" type="date" value="${t.payment_date}"/></div>
+       <div class="field"><label>Amount *</label><input id="t_amount" type="number" step="0.01" value="${Number(t.amount).toFixed(2)}"/></div></div>
+     <div class="frow"><div class="field"><label>Method</label><select id="t_method">${methodOptions(t.method)}</select></div>
+       <div class="field"><label>Reference / OR no.</label><input id="t_ref" value="${esc(t.reference_no||"")}"/></div></div>
+     <div class="field one"><label>Notes</label><textarea id="t_notes" rows="2">${esc(t.notes||"")}</textarea></div>
+   </div>
+   <div class="mf"><button class="btn danger" onclick="voidTx('${id}','${source}')">Void</button>
+     <button class="btn ghost" onclick="closeModal()">Cancel</button>
+     <button class="btn" onclick="saveTx('${id}','${source}')">Save changes</button></div></div>`);
+};
+window.saveTx = async function(id, source){
+  const amt=$("t_amount").value;
+  if(!amt || Number(amt)<=0){ alert("Enter a payment amount"); return; }
+  const p={ payment_date:$("t_date").value||today(), amount:amt, method:$("t_method").value,
+    reference_no:$("t_ref").value.trim()||null, notes:$("t_notes").value.trim()||null };
+  const table = source==="loan" ? "bills_loan_payments" : "bills_payments";
+  const r=await sb.from(table).update(p).eq("id",id);
+  if(r.error){ alert(r.error.message); return; }
+  const t=STATE.tx.find(x=>x.id===id);
+  if(source==="bill" && t) await syncStatus(t.ref_id);
+  closeModal(); await refresh();
+};
+window.voidTx = async function(id, source){
+  const t=STATE.tx.find(x=>x.id===id && x.source===source);
+  if(!confirm("Void this payment? It will be removed and the balance recalculated.")) return;
+  const table = source==="loan" ? "bills_loan_payments" : "bills_payments";
+  const r=await sb.from(table).delete().eq("id",id);
+  if(r.error){ alert(r.error.message); return; }
+  if(source==="bill" && t) await syncStatus(t.ref_id);
+  closeModal(); await refresh();
+};
+
+window.openNewTxModal = function(){
+  const openBills=STATE.overview.filter(r=>effStatus(r)!=="paid")
+    .sort((a,b)=>String(a.due_date).localeCompare(String(b.due_date)));
+  const openInst=STATE.loanInst.filter(i=>i.loan_status==="active" && i.computed_status!=="paid")
+    .sort((a,b)=>String(a.due_date).localeCompare(String(b.due_date))).slice(0,36);
+  if(!openBills.length && !openInst.length){ alert("Nothing outstanding to pay right now."); return; }
+  const opts=[
+    openBills.length?`<optgroup label="Bills & Cards">${openBills.map(r=>`<option value="bill:${r.id}" data-amt="${Number(r.balance).toFixed(2)}">${esc(r.account_name)} · ${esc(r.period_label||"")} · due ${fmtDate(r.due_date)} · ${money(r.balance)}</option>`).join("")}</optgroup>`:"",
+    openInst.length?`<optgroup label="Loans & Mortgage">${openInst.map(i=>`<option value="loan:${i.id}" data-amt="${Number(i.balance).toFixed(2)}">${esc(i.loan_name)} · #${i.installment_no} · due ${fmtDate(i.due_date)} · ${money(i.balance)}</option>`).join("")}</optgroup>`:""
+  ].join("");
+  modal(`<div class="modal"><div class="mh"><h3>Record Payment</h3><button class="x" onclick="closeModal()">×</button></div>
+   <div class="mb">
+     <div class="field one" style="margin-bottom:14px"><label>What are you paying? *</label><select id="n_target">${opts}</select></div>
+     <div class="frow"><div class="field"><label>Payment date *</label><input id="n_date" type="date" value="${today()}"/></div>
+       <div class="field"><label>Amount *</label><input id="n_amount" type="number" step="0.01"/></div></div>
+     <div class="frow"><div class="field"><label>Method</label><select id="n_method">${methodOptions("Online Banking")}</select></div>
+       <div class="field"><label>Reference / OR no.</label><input id="n_ref"/></div></div>
+     <div class="field one"><label>Notes</label><textarea id="n_notes" rows="2"></textarea></div>
+   </div>
+   <div class="mf"><button class="btn ghost" onclick="closeModal()">Cancel</button>
+     <button class="btn" onclick="saveNewTx()">Save Payment</button></div></div>`);
+  const sync=()=>{ const o=$("n_target").selectedOptions[0]; if(o) $("n_amount").value=o.dataset.amt; };
+  $("n_target").onchange=sync; sync();
+};
+window.saveNewTx = async function(){
+  const target=$("n_target").value, amt=$("n_amount").value;
+  if(!target){ alert("Choose what you are paying"); return; }
+  if(!amt || Number(amt)<=0){ alert("Enter a payment amount"); return; }
+  const [kind,rid]=target.split(":");
+  const base={ payment_date:$("n_date").value||today(), amount:amt, method:$("n_method").value,
+    reference_no:$("n_ref").value.trim()||null, notes:$("n_notes").value.trim()||null, created_by:STATE.user.id };
+  let res;
+  if(kind==="loan"){
+    const i=STATE.loanInst.find(x=>x.id===rid); if(!i){ alert("Installment not found"); return; }
+    res=await sb.from("bills_loan_payments").insert(Object.assign({loan_id:i.loan_id, schedule_id:rid}, base));
+  } else {
+    res=await sb.from("bills_payments").insert(Object.assign({statement_id:rid}, base));
+  }
+  if(res.error){ alert(res.error.message); return; }
+  if(kind==="bill") await syncStatus(rid);
+  closeModal(); await refresh();
+};
+
 /* ============== NAV / BOOT ============== */
-const VIEWS=["dashboard","bills","cards","reports"];
-const TITLES={dashboard:"Dashboard",bills:"Bills",cards:"Cards & Accounts",reports:"Reports"};
+const VIEWS=["dashboard","bills","loans","transactions","cards","reports"];
+const TITLES={dashboard:"Dashboard",bills:"Bills",loans:"Car Loan & Mortgage Monitoring",transactions:"Payment Transactions",cards:"Cards & Accounts",reports:"Reports"};
 function showView(v){
   VIEWS.forEach(x=>$("view-"+x).classList.toggle("hidden",x!==v));
   document.querySelectorAll("#nav a").forEach(a=>a.classList.toggle("active",a.dataset.view===v));
   $("pageTitle").textContent=TITLES[v];
-  if(v==="dashboard"){ renderKPIs(); renderAlerts(); renderDashCharts(); }
+  const isLoans = (v==="loans"), isTx = (v==="transactions");
+  $("addBillBtn").classList.toggle("hidden",isLoans||isTx);
+  $("addAcctBtn").classList.toggle("hidden",isLoans||isTx);
+  $("addLoanBtn").classList.toggle("hidden",!isLoans);
+  $("addTxBtn").classList.toggle("hidden",!isTx);
+  if(v==="dashboard"){ renderKPIs(); renderAlerts(); renderLoanAlerts(); renderDashCharts(); }
   if(v==="bills"){ renderBills(); }
+  if(v==="loans"){ renderLoans(); }
+  if(v==="transactions"){ fillTxFilters(); renderTx(); }
   if(v==="cards"){ renderCards(); }
-  if(v==="reports"){ renderReports(); }
+  if(v==="reports"){ renderReports(); renderLoanReport(); }
 }
 document.querySelectorAll("#nav a").forEach(a=>a.onclick=()=>showView(a.dataset.view));
 $("addBillBtn").onclick=()=>openBillModal();
 $("addAcctBtn").onclick=()=>openAcctModal();
+$("addLoanBtn").onclick=()=>openLoanModal();
+$("addTxBtn").onclick=()=>openNewTxModal();
+["txSearch","txSource","txCategory","txMethod","txFrom","txTo"].forEach(k=>{
+  const e=$(k); e.oninput=renderTx; e.onchange=renderTx; });
+$("txClear").onclick=clearTxFilters;
+$("txExport").onclick=txExportCsv;
 $("billSearch").oninput=renderBills;
 $("billStatus").onchange=renderBills;
 $("billType").onchange=renderBills;
