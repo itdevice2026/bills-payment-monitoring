@@ -462,7 +462,19 @@ function renderCards(){
 }
 
 /* ============== LOANS / MORTGAGE ============== */
-const LOAN_TYPES={car_loan:{label:"Car Loan",icon:"🚗"},housing_loan:{label:"Housing Loan / Mortgage",icon:"🏡"}};
+const LOAN_TYPES={
+  car_loan:{label:"Car / Auto Loan",icon:"🚗"},
+  housing_loan:{label:"Housing Loan / Mortgage",icon:"🏡"},
+  motorcycle_loan:{label:"Motorcycle Loan",icon:"🏍️"},
+  personal_loan:{label:"Personal Loan",icon:"💵"},
+  salary_loan:{label:"Salary / Multi-Purpose Loan",icon:"💼"},
+  appliance_loan:{label:"Appliance / Gadget Installment",icon:"📺"},
+  business_loan:{label:"Business Loan",icon:"🏢"},
+  other:{label:"Other (specify)",icon:"📄"}};
+/* a loan typed as "other" is displayed by the label the user typed */
+const loanTypeText = l => (l && l.loan_type==="other")
+  ? (String(l.type_label||"").trim() || "Other loan")
+  : loanLabel(l && l.loan_type);
 const RATE_TYPES={diminishing:"Diminishing balance",add_on:"Add-on (flat) rate"};
 const loanIcon = t => (LOAN_TYPES[t]||{icon:"🏦"}).icon;
 const loanLabel = t => (LOAN_TYPES[t]||{label:t}).label;
@@ -510,7 +522,7 @@ function renderLoanKPIs(){
 
 function renderLoanCards(){
   if(!STATE.loans.length){
-    $("loanCards").innerHTML=`<div class="panel"><div class="empty">No loans yet. Click “+ Add Loan” to set up a car loan or mortgage — the full amortization schedule is generated for you.</div></div>`;
+    $("loanCards").innerHTML=`<div class="panel"><div class="empty">No loans yet. Click “+ Add Loan” to set up a car loan, mortgage, or any other loan you want to track — the full amortization schedule is generated for you.</div></div>`;
     return;
   }
   $("loanCards").innerHTML=`<div class="loan-grid">${STATE.loans.map(l=>{
@@ -521,7 +533,7 @@ function renderLoanCards(){
       <div class="lc-head">
         <div><div class="lc-title">${loanIcon(l.loan_type)} ${esc(l.name)}</div>
           <div class="sub">${esc(l.lender||"—")}${l.account_number?" · "+esc(l.account_number):""}${l.collateral?"<br>"+esc(l.collateral):""}</div></div>
-        <span class="tag">${esc(loanLabel(l.loan_type))}</span>
+        <span class="tag">${esc(loanTypeText(l))}</span>
       </div>
       <div class="lc-prog">
         <div class="prog"><span style="width:${pct}%;background:${col}"></span></div>
@@ -910,6 +922,7 @@ window.openLoanModal = function(id){
    <div class="mb">
      <div class="frow"><div class="field"><label>Loan name *</label><input id="l_name" value="${esc(l.name||"")}" placeholder="e.g. Toyota Vios — Auto Loan"/></div>
        <div class="field"><label>Loan type</label><select id="l_type">${loanTypeOptions(l.loan_type||"car_loan")}</select></div></div>
+     <div class="field one ${l.loan_type==="other"?"":"hidden"}" id="l_labelWrap" style="margin-bottom:14px"><label>Specify loan type *</label><input id="l_typelabel" value="${esc(l.type_label||"")}" placeholder="e.g. Truck Financing, Tuition Loan, Cooperative Loan"/></div>
      <div class="frow"><div class="field"><label>Lender / bank</label><input id="l_lender" value="${esc(l.lender||"")}" placeholder="BPI, Pag-IBIG, BDO…"/></div>
        <div class="field"><label>Loan account no.</label><input id="l_acctno" value="${esc(l.account_number||"")}"/></div></div>
      <div class="field one" style="margin-bottom:14px"><label>Collateral / property</label><input id="l_collateral" value="${esc(l.collateral||"")}" placeholder="Unit, plate no., or property address"/></div>
@@ -932,6 +945,11 @@ window.openLoanModal = function(id){
      <button class="btn" onclick="saveLoan('${id||""}')">Save & build schedule</button></div></div>`);
   ["l_principal","l_rate","l_term","l_ratetype","l_amort","l_charges"].forEach(k=>{
     const e=$(k); if(e){ e.oninput=loanPreview; e.onchange=loanPreview; }});
+  $("l_type").onchange=()=>{
+    const other = $("l_type").value==="other";
+    $("l_labelWrap").classList.toggle("hidden",!other);
+    if(other) $("l_typelabel").focus();
+  };
   loanPreview();
 };
 function loanPreview(){
@@ -947,13 +965,17 @@ function loanPreview(){
     <div class="sub" style="margin-top:4px">Exact per-month figures are computed by the database when you save.</div>`;
 }
 window.saveLoan = async function(id){
-  const p={ name:$("l_name").value.trim(), loan_type:$("l_type").value, lender:$("l_lender").value.trim()||null,
+  const custom=$("l_typelabel")?$("l_typelabel").value.trim():"";
+  const p={ name:$("l_name").value.trim(), loan_type:$("l_type").value,
+    type_label:$("l_type").value==="other" ? (custom||null) : null,
+    lender:$("l_lender").value.trim()||null,
     account_number:$("l_acctno").value.trim()||null, collateral:$("l_collateral").value.trim()||null,
     principal:$("l_principal").value, interest_rate:$("l_rate").value||0, rate_type:$("l_ratetype").value,
     term_months:$("l_term").value, first_due_date:$("l_first").value, status:$("l_status").value,
     monthly_amortization:$("l_amort").value||null, other_monthly_charges:$("l_charges").value||0,
     notes:$("l_notes").value.trim()||null };
   if(!p.name || !p.principal || !p.term_months || !p.first_due_date){ alert("Name, principal, term and first due date are required."); return; }
+  if(p.loan_type==="other" && !p.type_label){ alert("Type the loan type you want to use, or pick one from the list."); return; }
   let loanId=id, res;
   if(id){ res=await sb.from("bills_loans").update(p).eq("id",id); }
   else { p.created_by=STATE.user.id; res=await sb.from("bills_loans").insert(p).select("id").single(); loanId=res.data&&res.data.id; }
@@ -973,7 +995,7 @@ window.openScheduleModal = function(loanId){
   const l=STATE.loans.find(x=>x.id===loanId); if(!l) return;
   SCHED_LOAN=loanId;
   const rows=instOf(loanId);
-  modal(`<div class="modal wide"><div class="mh"><h3>${loanIcon(l.loan_type)} ${esc(l.name)} — Amortization Schedule</h3><button class="x" onclick="closeSched()">×</button></div>
+  modal(`<div class="modal wide"><div class="mh"><h3>${loanIcon(l.loan_type)} ${esc(l.name)} <span class="sub">· ${esc(loanTypeText(l))}</span> — Amortization Schedule</h3><button class="x" onclick="closeSched()">×</button></div>
    <div class="mb" style="padding:0">
      <div style="padding:16px 22px;background:var(--slatebg);display:grid;grid-template-columns:repeat(4,1fr);gap:14px">
        <div><div class="lbl sub">Principal</div><div><b>${money(l.principal)}</b></div></div>
